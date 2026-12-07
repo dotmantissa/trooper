@@ -5,7 +5,7 @@ import { RpcClient, RpcError } from '../dist/rpc/client.js';
 
 const USAGE = `Usage: node scripts/verify-proof.mjs --a-address ADDRESS --b-address ADDRESS --c-address ADDRESS \
 --sponsor ADDRESS --boundary HASH --boundary HASH --b-control HASH --confirmations COUNT
-Checks confirmed receipts and the order and identity of the assigned-account control. Does not establish quota or fee attribution.`;
+Checks confirmed receipts against the supplied A/B/C roles and the order of the Account B control. Does not establish quota or fee attribution.`;
 
 function options(args) {
   let parsed;
@@ -61,7 +61,7 @@ if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
     for (const boundary of boundaryReceipts) {
       if (![accounts.a, accounts.c].includes(boundary.transaction.sender) ||
           !precedes(boundary.receipt.position, controlReceipt.receipt.position)) {
-        throw new InputError('Each boundary must come from assigned A or C and precede the Account B control.');
+        throw new InputError('Each boundary must come from the supplied A or C address and precede the Account B control.');
       }
     }
     if (controlReceipt.transaction.sender !== accounts.b || controlReceipt.transaction.type !== '0x53' ||

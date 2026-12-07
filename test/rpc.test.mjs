@@ -208,7 +208,7 @@ test('RPC mode preserves a freshly corroborated quota failure when settlement re
   });
 });
 
-test('proof receipt verifier checks assigned senders, confirms B is last and leaves attribution unresolved', async (context) => {
+test('proof receipt verifier checks supplied A/B/C roles, confirms B is last and leaves attribution unresolved', async (context) => {
   const accountA = '0x' + 'a'.repeat(40);
   const accountC = '0x' + 'c'.repeat(40);
   const fakeBoundary = (digit, sender, offset, type, status) => {

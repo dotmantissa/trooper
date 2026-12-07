@@ -4,27 +4,28 @@ Trooper independently reproduced one public FaucetSponsor warmup on Pharos Atlan
 
 | Challenge artifact | Status |
 | --- | --- |
-| Assigned accounts, reference app/profile, organizer-approved experiment, and cutoff timezone | Not confirmed |
+| Registration route | Entrant reports selecting **Bring your own addresses** |
+| A/B/C role mapping, sponsor/reference app, permitted cases, and cutoff | Awaiting organizer confirmation |
 | Live same-intent baseline/candidate or approved funding-path fallback | Not collected |
 | Two organizer-accepted receipt-bearing boundary cases | Not collected |
 | Initial account/quota snapshots and final sponsored Account B control | Not collected |
 
-Completing the challenge proof requires the authorized public account assignments and accepted case definitions, a verified profile for those calls, and independently reproducible transaction hashes and state. The current adapter cannot classify sponsored app reverts or included rejections. A public warmup, an admission rejection without a receipt, or a fabricated candidate does not replace any required case.
+Completing the challenge proof requires a confirmed mapping of public addresses to A/B/C, accepted case definitions, a verified profile for those calls, and independently reproducible transaction hashes and state. The current adapter cannot classify sponsored app reverts or included rejections. A public warmup, an admission rejection without a receipt, or a fabricated candidate does not replace any required case.
 
-## Get the assigned setup
+## Bring your own addresses
 
-1. Open the [registration form](https://forms.gle/7hU3vY5B9r3NMEKi7). Enter the entrant or team name, [GitHub profile](https://github.com/dotmantissa), Discord and Telegram handles, then select **Receive address pack from Pharos**. The campaign also allows equivalent self-deployed test roles; use the assigned pack unless organizers confirm how to enter an equivalent B address in the form.
-2. Ask in the [Pharos Discord](https://discord.com/invite/pharos) or [developer Telegram](https://t.me/+Gh9CDywdjfVmY2Jk):
+1. Use three distinct Atlantic test accounts you control. Reserve **A** for the test cases, **B** for the final successful sponsored call, and **C** for an unentitled control if the confirmed cases require one. Prepare the three public addresses; never share keys or seed phrases.
+2. Ask where to register the public A/B/C mapping in the [Pharos Discord](https://discord.com/invite/pharos) or [developer Telegram](https://t.me/+Gh9CDywdjfVmY2Jk). Do not assume the registration choice allocates sponsor quota. Confirm whether these addresses can be added to the shared setup or whether the self-deployed sponsor route is required before funding, deploying, or running challenge cases.
 
-   > I'm entering Track 2 with Trooper, a read-only sponsorship regression gate. Could you confirm the exact submission cutoff and timezone, the current Quickstart and TargetedSponsor/reference-app addresses and ABIs, and the authoritative historical quota and per-transaction settlement reads for the assigned pack? I plan to show an approved application revert plus a second confirmed, receipt-bearing case. Which second case is accepted if an isolation rejection never gets a receipt? Is a bounded two-run gas-buffer comparison on Account A permitted, and what limits and confirmation depth should I use?
+   > I registered for Track 2 as Trooper and selected **Bring your own addresses**. Where should I send my public A/B/C addresses? Can those addresses use the shared TargetedSponsor and reference app, or should I use a self-deployed sponsor? The submission form says “Assigned Account B Public Address”; please confirm which BYO address to enter. Could you also share the current Quickstart, activation/funding requirements, contract addresses and historical quota/settlement reads, accepted second receipt-bearing case if an isolation rejection never lands, and the exact cutoff and timezone? Is a bounded two-run gas-buffer comparison permitted, and what caps and confirmation depth should I use?
 
-The [challenge guide](https://daffy-helicona-72b.notion.site/Build-Gasless-on-Pharos-Developer-Challenge-42be6346f1e880538bc4d1da4389ca72) requires two confirmed boundary receipts and a separate successful B control. The live comparison is Trooper's product demonstration, not a substitute for those three receipts. The pinned starter lists TargetedSponsor's `sponsoredTarget(address)` but not a remaining-quota read for that profile. Do not reuse FaucetSponsor's `allowanceOf(address)` or infer payment from a shared vault delta.
+The [challenge guide](https://daffy-helicona-72b.notion.site/Build-Gasless-on-Pharos-Developer-Challenge-42be6346f1e880538bc4d1da4389ca72) permits a self-deployed sponsor with equivalent roles and requires two confirmed boundary receipts plus a separate successful B control. The live comparison is Trooper's product demonstration, not a substitute for those three receipts. If using the shared setup, the pinned starter lists TargetedSponsor's `sponsoredTarget(address)` but not a remaining-quota read for that profile. Do not reuse FaucetSponsor's `allowanceOf(address)` or infer payment from a shared vault delta.
 
 ## Collect and validate proof
 
-1. **Before spending quota:** On Atlantic, confirm the supplied contracts and historical reads using the approved setup. Record the initial public A/B/C addresses and balances, quota/period or round state, and sponsor registry balance with their block numbers, hashes and read sources. Reserve B for the final control. Keep keys and seed phrases only in the approved local signer.
+1. **Before spending quota:** On Atlantic, confirm eligibility, activation status and historical reads using the approved setup. If any account requires activation, record that separately; it is not a boundary or control. Record the initial public A/B/C addresses and balances, quota/period or round state, and sponsor registry balance with their block numbers, hashes and read sources before challenge tests. Reserve B for the final control. Keep keys and seed phrases only in the approved local signer.
 2. **Run the approved cases:** Use the organizer's tooling outside Trooper. Record the application-revert receipt and the second approved boundary receipt. Preserve the evidence distinguishing sponsor approval, application outcome, fee source and each relevant quota change. If the live comparison is approved, freeze its budget before sending and collect two successful, same-intent runs with the reviewed difference. Run B's genuine sponsored application call last, and capture B's pre-control and post-control quota.
-3. **Recheck:** Record explorer links, before/after balances and quota observations, and the settlement basis for each boundary and the control. Have a second reviewer reproduce the observations with an independent historical provider. The receipt verifier confirms the chain, canonical inclusion, assigned senders and B's ordering; it deliberately **does not** classify boundaries or prove settlement or quota. Those checks still need the organizer-confirmed profile and evidence.
+3. **Recheck:** Record explorer links, before/after balances and quota observations, and the settlement basis for each boundary and the control. Have a second reviewer reproduce the observations with an independent historical provider. The receipt verifier confirms the chain, canonical inclusion, senders against the supplied A/B/C roles, and B's ordering; it deliberately **does not** classify boundaries or prove settlement or quota. Those checks still need the organizer-confirmed profile and evidence.
 
 After building, set `TROOPER_RPC_URL` and the shell variables to the organizer-provided public values and confirmed hashes:
 
@@ -37,7 +38,7 @@ node scripts/verify-proof.mjs \
 
 ## File the submission
 
-Replace the status table with the actual verified proof, include exact reproduction commands, and push a credential-free public commit. In the [submission form](https://forms.gle/MZh3wVj4VYKg8qb36), enter the registered identity and handles, **Preflight Guard / Monitor (SDK or CLI)**, B's public address, and the repo URL with the full proof commit SHA. Link this document at that SHA, or provide the B control hash and both boundary proofs directly. Review the two attestations: no private keys or `.env` files in the repository, and permission for Pharos to merge accepted code with credit.
+Replace the status table with the actual verified proof, include exact reproduction commands, and push a credential-free public commit. In the [submission form](https://forms.gle/MZh3wVj4VYKg8qb36), enter the registered identity and handles, **Preflight Guard / Monitor (SDK or CLI)**, the organizer-confirmed BYO B public address, and the repo URL with the full proof commit SHA. Link this document at that SHA, or provide the B control hash and both boundary proofs directly. Review the two attestations: no private keys or `.env` files in the repository, and permission for Pharos to merge accepted code with credit.
 
 Draft for **What Did You Build?**:
 

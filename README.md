@@ -2,7 +2,7 @@
 
 Trooper checks native gas sponsorship on Pharos Atlantic (`688689`). Give it a reviewed manifest and a confirmed transaction capture. It verifies the expected execution, attributes the fee when the evidence supports it, and blocks a release when the observed sponsor quota debit exceeds the budget. It can compare a baseline and a candidate that both succeeded. Trooper has no signer, wallet, broadcast path, or runtime dependencies.
 
-**Verified scope:** the Atlantic FaucetSponsor profile and one [public historical transaction](SUBMISSION_PROOF.md#reproducible-public-observation). The over-budget candidate below is synthetic. The live comparison, assigned-account boundaries, and Account B control have **not** been collected; see [evidence status](SUBMISSION_PROOF.md).
+**Verified scope:** the Atlantic FaucetSponsor profile and one [public historical transaction](SUBMISSION_PROOF.md#reproducible-public-observation). The over-budget candidate below is synthetic. The live comparison, challenge boundaries, and Account B control have **not** been collected; see [evidence status](SUBMISSION_PROOF.md).
 
 ## Quickstart
 
