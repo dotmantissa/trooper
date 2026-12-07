@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "chainId": 688689,
+  "profileId": "atlantic-faucet-v1",
+  "contracts": {
+    "sponsor": "0x0873e89858d3b08da1b7bd63a8846a12ffdb1356",
+    "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5"
+  },
+  "roles": {
+    "warmup": "0x59ba6fe87eea8dba9a876fa76c1ad6c8d37f80d3"
+  },
+  "cases": [
+    {
+      "id": "quota-budget",
+      "senderRole": "warmup",
+      "target": "0x59ba6fe87eea8dba9a876fa76c1ad6c8d37f80d3",
+      "calldata": "0x",
+      "valueWei": "0",
+      "expectedExecution": "success",
+      "expectedFeeSource": "sponsor",
+      "maxQuotaDebitWei": "100000000000000",
+      "protectedRoles": []
+    }
+  ],
+  "comparison": "native-gas-buffer",
+  "confirmationPolicy": { "minConfirmations": 2 }
+}

@@ -1,0 +1,63 @@
+{
+  "schemaVersion": 1,
+  "specDigest": "a3b76e80ba3f6c62b4774ceb1f4eacaf3d499383f6dda327b1ee16a48ce61110",
+  "caseId": "quota-budget",
+  "chainId": 688689,
+  "profileId": "atlantic-faucet-v1",
+  "capturedAt": "2026-12-07T04:49:52.000Z",
+  "source": "synthetic",
+  "provenance": "Fabricated succeeding candidate to test the quota gate; never broadcast or observed on-chain.",
+  "txHash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "transaction": {
+    "hash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "position": { "block": { "hash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "number": "34095655" }, "index": "0" },
+    "chainId": 688689,
+    "type": "0x53",
+    "sender": "0x59ba6fe87eea8dba9a876fa76c1ad6c8d37f80d3",
+    "target": "0x59ba6fe87eea8dba9a876fa76c1ad6c8d37f80d3",
+    "calldata": "0x",
+    "valueWei": "0",
+    "nonce": "2",
+    "payer": "0x0873e89858d3b08da1b7bd63a8846a12ffdb1356",
+    "emptyPayerData": true,
+    "gasLimit": "150000",
+    "maxFeePerGas": "1000000000",
+    "maxPriorityFeePerGas": "0"
+  },
+  "receipt": {
+    "txHash": "0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "position": { "block": { "hash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "number": "34095655" }, "index": "0" },
+    "type": "0x53",
+    "sender": "0x59ba6fe87eea8dba9a876fa76c1ad6c8d37f80d3",
+    "target": "0x59ba6fe87eea8dba9a876fa76c1ad6c8d37f80d3",
+    "status": "1",
+    "payer": "0x0873e89858d3b08da1b7bd63a8846a12ffdb1356",
+    "gasUsed": "58730",
+    "effectiveGasPrice": "1000000000"
+  },
+  "parent": { "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "number": "34095654" },
+  "inclusion": {
+    "hash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "number": "34095655",
+    "parentHash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "transactions": ["0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"],
+    "noSystemTransfers": true
+  },
+  "head": { "hash": "0xdddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "number": "34095656" },
+  "state": {
+    "before": {
+      "block": { "hash": "0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "number": "34095654" },
+      "balances": { "warmup": "0" },
+      "quotas": { "warmup": { "remainingWei": "9900000000000000", "period": "20794" } },
+      "lockedBalanceWei": "999999099449000000000",
+      "senderCodeEmpty": true
+    },
+    "after": {
+      "block": { "hash": "0xcccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "number": "34095655" },
+      "balances": { "warmup": "0" },
+      "quotas": { "warmup": { "remainingWei": "9750000000000000", "period": "20794" } },
+      "lockedBalanceWei": "999999040719000000000",
+      "senderCodeEmpty": true
+    }
+  }
+}
