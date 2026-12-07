@@ -16,7 +16,8 @@ export function render(report: Report, format: 'human' | 'json'): string {
   if (format === 'json') return JSON.stringify(report, null, 2);
   const lines = [`${report.verdict}${report.caseId ? ` · ${report.caseId}` : ''} (exit ${report.exitCode})`,
     report.evidenceMode === 'rpc-checked' ? 'Independent RPC observations match the supplied bundles.' :
-      'Evidence was not independently verified in this run.'];
+      report.evidenceMode === 'rpc-unverified' ? 'Independent RPC verification did not complete.' :
+        'Evidence was not independently verified in this run.'];
   for (const [label, result] of [['Baseline', report.baseline], ['Candidate', report.candidate]] as const) {
     if (!result) continue;
     const { measures } = result;
