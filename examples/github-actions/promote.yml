@@ -1,0 +1,67 @@
+name: Verify sponsorship promotion
+
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_sha:
+        description: Full commit SHA containing proof/candidate.json
+        required: true
+        type: string
+      expected_tx:
+        description: Candidate transaction hash independently approved by a reviewer
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    if: github.ref_type == 'branch' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release-verification
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@6044e13b5dc448c55e2357c09f80417699197238 # v6.2.0
+        with:
+          node-version: '22'
+      - run: npm ci --ignore-scripts
+      - run: npm run build
+      - name: Retrieve candidate data
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          CANDIDATE_SHA: ${{ inputs.candidate_sha }}
+          EXPECTED_TX: ${{ inputs.expected_tx }}
+        run: |
+          [[ "$CANDIDATE_SHA" =~ ^[0-9a-f]{40}$ && "$EXPECTED_TX" =~ ^0x[0-9a-f]{64}$ ]]
+          gh api --method GET "repos/$GH_REPO/contents/proof/candidate.json" -f "ref=$CANDIDATE_SHA" \
+            | jq -er 'select(.type == "file" and .encoding == "base64" and .size <= 1048576) | .content' \
+            | base64 -d > "$RUNNER_TEMP/trooper-candidate.json"
+          jq -e '.txHash == env.EXPECTED_TX and .source != "synthetic"' "$RUNNER_TEMP/trooper-candidate.json" >/dev/null
+          printf 'reviewed_ref=%s\ncandidate_ref=%s\ntransaction=%s\n' "$GITHUB_SHA" "$CANDIDATE_SHA" "$EXPECTED_TX" \
+            > "$RUNNER_TEMP/trooper-review.txt"
+      - name: Verify with independent RPC
+        shell: bash
+        env:
+          TROOPER_RPC_URL: ${{ secrets.TROOPER_RPC_URL }}
+        run: |
+          node dist/cli.js gate --spec specs/release.json --baseline proof/baseline.json \
+            --candidate "$RUNNER_TEMP/trooper-candidate.json" --rpc --format json \
+            | tee "$RUNNER_TEMP/trooper-report.json"
+          jq -e '.evidenceMode == "rpc-checked" and .exitCode == 0' "$RUNNER_TEMP/trooper-report.json" >/dev/null
+      - name: Preserve decision and reviewed rules
+        if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: trooper-decision
+          path: |
+            ${{ runner.temp }}/trooper-review.txt
+            ${{ runner.temp }}/trooper-report.json
+            specs/release.json
+          if-no-files-found: ignore
