@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { link, open, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import { inclusionIssue } from './domain/evaluate.js';
 import type { Anchor, Bundle, Hex, Spec } from './domain/types.js';
 import { InputError, parseBundle, specDigest } from './domain/wire.js';
 import { Atlantic } from './rpc/atlantic.js';
@@ -13,32 +12,22 @@ export async function collect(spec: Spec, caseId: string, txHash: Hex, atlantic:
   if (scenario.target !== spec.roles[scenario.senderRole] || scenario.valueWei !== '0' || scenario.calldata !== '0x') {
     throw new InputError('Capture supports only the reviewed empty zero-value self-call.');
   }
-  await atlantic.verifyChain(spec);
-  const [transaction, receipt] = await Promise.all([atlantic.transaction(txHash), atlantic.receipt(txHash)]);
+  await atlantic.verifyChain();
+  const evidence = await atlantic.confirmed(txHash, spec.confirmationPolicy.minConfirmations, claimedHead);
+  const { transaction, inclusion, parent, head } = evidence;
   if (transaction.sender !== spec.roles[scenario.senderRole] || transaction.target !== scenario.target ||
       transaction.calldata !== scenario.calldata || transaction.valueWei !== scenario.valueWei ||
       transaction.type !== '0x53' || transaction.emptyPayerData === false) {
     throw new RpcError('RPC_MISMATCH', 'Transaction does not match the reviewed native self-call profile; no calldata was captured.');
   }
-  const [inclusion, latest] = await Promise.all([atlantic.inclusion(transaction.position.block.hash), atlantic.head()]);
-  const parent = await atlantic.parent(inclusion.parentHash);
-  const head = claimedHead ?? latest;
-  if (BigInt(latest.number) < BigInt(head.number) ||
-      BigInt(head.number) - BigInt(inclusion.number) + 1n < BigInt(spec.confirmationPolicy.minConfirmations)) {
-    throw new RpcError('RPC_UNAVAILABLE', 'Provider head does not meet the requested confirmation depth or evidence head.');
-  }
-  const bundle: Bundle = {
-    schemaVersion: 1, specDigest: specDigest(spec), caseId, chainId: spec.chainId, profileId: spec.profileId,
-    capturedAt: new Date().toISOString(), source: 'public-historical', provenance: 'Read-only Atlantic FaucetSponsor profile capture.',
-    txHash, transaction, receipt, parent, inclusion, head, state: { before: null, after: null },
-  };
-  const issue = inclusionIssue(bundle, spec);
-  if (issue) throw new RpcError('RPC_MISMATCH', issue);
-  await Promise.all([atlantic.checkCanonical(parent), atlantic.checkCanonical(inclusion)]);
   const [before, after] = await Promise.all([atlantic.snapshot(spec, scenario, parent), atlantic.snapshot(spec, scenario, inclusion)]);
   await Promise.all([atlantic.checkCanonical(parent), atlantic.checkCanonical(inclusion)]);
   await atlantic.checkCanonical(head);
-  return parseBundle({ ...bundle, state: { before, after } });
+  return parseBundle({
+    ...evidence, schemaVersion: 1, specDigest: specDigest(spec), caseId, chainId: spec.chainId, profileId: spec.profileId,
+    capturedAt: new Date().toISOString(), source: 'public-historical', provenance: 'Read-only Atlantic FaucetSponsor profile capture.',
+    state: { before, after },
+  });
 }
 
 export async function writeCapture(path: string, bundle: Bundle): Promise<void> {

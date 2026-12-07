@@ -20,15 +20,16 @@ const specPath = 'specs/faucet.json';
 const fixturePath = 'fixtures/public/faucet-warmup.json';
 const spec = parseSpec(JSON.parse(readFileSync(specPath, 'utf8')));
 const fixture = parseBundle(JSON.parse(readFileSync(fixturePath, 'utf8')));
-const { transaction: tx, receipt, inclusion, parent, head, state } = fixture;
-const txPosition = { blockHash: inclusion.hash, blockNumber: quantity(inclusion.number), transactionIndex: '0x0' };
+const { inclusion, parent, head, state } = fixture;
 const MOCK_SECRET = 'sensitive-mock-do-not-print';
 
 function quantity(value) { return `0x${BigInt(value).toString(16)}`; }
 function words(...values) { return `0x${values.map((value) => quantity(value).slice(2).padStart(64, '0')).join('')}`; }
 function header(block) { return { hash: block.hash, number: quantity(block.number) }; }
 
-function answer(method, params) {
+function answer(method, params, bundle = fixture) {
+  const { transaction: tx, receipt, inclusion, parent, head, state } = bundle;
+  const txPosition = { blockHash: inclusion.hash, blockNumber: quantity(inclusion.number), transactionIndex: '0x0' };
   const [parameter, tag] = params;
   if (method === 'eth_chainId') return quantity(spec.chainId);
   if (method === 'eth_getTransactionByHash') return parameter === tx.hash ? {
@@ -205,4 +206,49 @@ test('RPC mode preserves a freshly corroborated quota failure when settlement re
     assert.equal(report.candidate.assertions.find((check) => check.id === 'QUOTA_BUDGET').verdict, 'FAIL');
     return true;
   });
+});
+
+test('proof receipt verifier checks assigned senders, confirms B is last and leaves attribution unresolved', async (context) => {
+  const accountA = '0x' + 'a'.repeat(40);
+  const accountC = '0x' + 'c'.repeat(40);
+  const fakeBoundary = (digit, sender, offset, type, status) => {
+    const bundle = structuredClone(fixture);
+    const number = BigInt(inclusion.number) + offset;
+    const txHash = '0x' + digit.repeat(64);
+    bundle.source = 'synthetic';
+    bundle.txHash = bundle.transaction.hash = bundle.receipt.txHash = txHash;
+    bundle.transaction.sender = bundle.receipt.sender = sender;
+    bundle.transaction.type = bundle.receipt.type = type;
+    bundle.receipt.status = status;
+    bundle.inclusion = {
+      ...bundle.inclusion, hash: '0x' + ('a' + digit).repeat(32), number: number.toString(),
+      parentHash: '0x' + ('b' + digit).repeat(32), transactions: [txHash],
+    };
+    bundle.parent = { hash: bundle.inclusion.parentHash, number: (number - 1n).toString() };
+    return bundle;
+  };
+  const first = fakeBoundary('1', accountA, -6n, '0x53', '0');
+  const second = fakeBoundary('2', accountC, -3n, '0x2', '1');
+  const later = fakeBoundary('3', accountC, 3n, '0x53', '0');
+  const { endpoint, requests } = await provider(context, ({ method, params }) => {
+    const [key] = params;
+    const bundle = [first, second, later].find((item) => [item.txHash, item.inclusion.hash, item.parent.hash,
+      quantity(item.inclusion.number), quantity(item.parent.number)].includes(key));
+    return bundle ? { result: answer(method, params, bundle) } : undefined;
+  });
+  const run = (secondHash, sponsor = spec.contracts.sponsor) => write(process.execPath, ['scripts/verify-proof.mjs',
+    '--a-address', accountA, '--b-address', fixture.transaction.sender, '--c-address', accountC, '--sponsor', sponsor,
+    '--boundary', first.txHash, '--boundary', secondHash, '--b-control', fixture.txHash, '--confirmations', '2',
+  ], { env: { ...process.env, TROOPER_RPC_URL: endpoint } });
+
+  const report = JSON.parse((await run(second.txHash)).stdout);
+  assert.equal(report.receiptChecks, 'PASS');
+  assert.equal(report.boundaryOutcomes, 'NOT_VERIFIED');
+  assert.equal(report.quotaAndSettlement, 'NOT_VERIFIED');
+  assert.deepEqual(report.boundaries.map(({ status }) => status), ['0', '1']);
+  assert.equal(report.control.txHash, fixture.txHash);
+  assert.ok(requests.every(({ method }) => /^(eth_chainId|eth_getBlockBy.*|eth_getTransaction.*)$/.test(method)));
+  await assert.rejects(run(later.txHash), (error) => error.code === 2 && /precede/.test(error.stderr));
+  await assert.rejects(run(second.txHash, accountA), (error) => error.code === 2 && /designated payer/.test(error.stderr));
+  await assert.rejects(run(first.txHash), (error) => error.code === 2 && /must be distinct/.test(error.stderr));
 });

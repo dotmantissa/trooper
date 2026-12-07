@@ -65,7 +65,7 @@ function hex(pattern: RegExp): Parser<Hex> {
   };
 }
 
-const address: Parser<Address> = hex(/^0x[\da-f]{40}$/i);
+export const address: Parser<Address> = hex(/^0x[\da-f]{40}$/i);
 export const hash = hex(/^0x[\da-f]{64}$/i);
 const data = hex(/^0x(?:[\da-f]{2}){0,4096}$/i);
 const txType = hex(/^0x(?:0|[1-9a-f][\da-f]?)$/i);

@@ -26,7 +26,8 @@ export function assertion(bundle: Bundle, id: string, status: Verdict, reason: s
   };
 }
 
-export function inclusionIssue(bundle: Bundle, spec: Spec): string | null {
+export function inclusionIssue(bundle: Pick<Bundle, 'txHash' | 'transaction' | 'receipt' | 'parent' | 'inclusion' | 'head' | 'state'>,
+  spec: Pick<Spec, 'chainId' | 'confirmationPolicy'>): string | null {
   const { transaction: tx, receipt, parent, inclusion, head, state } = bundle;
   if (!tx || !receipt || !parent || !inclusion || !head) return 'Confirmed transaction, receipt, parent, inclusion block and head are required.';
   if (tx.hash !== bundle.txHash || receipt.txHash !== bundle.txHash || tx.chainId !== spec.chainId ||

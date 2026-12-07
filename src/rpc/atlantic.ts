@@ -1,5 +1,5 @@
-import { sameAnchor } from '../domain/evaluate.js';
-import { PROFILE, type Address, type Anchor, type Decimal, type Hex, type Inclusion, type Quota,
+import { inclusionIssue, sameAnchor } from '../domain/evaluate.js';
+import { CHAIN_ID, PROFILE, type Address, type Anchor, type Decimal, type Hex, type Inclusion, type Quota,
   type Receipt, type Scenario, type Snapshot, type Spec, type Transaction } from '../domain/types.js';
 import { RpcClient, RpcError } from './client.js';
 
@@ -53,8 +53,8 @@ export class Atlantic {
 
   constructor(private readonly rpc: RpcClient) {}
 
-  async verifyChain(spec: Spec): Promise<void> {
-    if (quantity(await this.rpc.read('eth_chainId'), 'chain ID') !== String(spec.chainId)) {
+  async verifyChain(): Promise<void> {
+    if (quantity(await this.rpc.read('eth_chainId'), 'chain ID') !== String(CHAIN_ID)) {
       throw new RpcError('RPC_MISMATCH', 'Endpoint chain ID is not Pharos Atlantic (688689).');
     }
   }
@@ -121,6 +121,25 @@ export class Atlantic {
   async checkCanonical(block: Anchor): Promise<void> {
     const canonical = anchor(await this.rpc.read('eth_getBlockByNumber', [height(block), false]), 'canonical block');
     if (!sameAnchor(canonical, block)) throw new RpcError('RPC_MISMATCH', 'Provider reports a different canonical block at an evidence height.');
+  }
+
+  async confirmed(txHash: Hex, minConfirmations: number, claimedHead?: Anchor) {
+    const [transaction, receipt] = await Promise.all([this.transaction(txHash), this.receipt(txHash)]);
+    const [inclusion, latest] = await Promise.all([this.inclusion(transaction.position.block.hash), this.head()]);
+    const parent = await this.parent(inclusion.parentHash);
+    const head = claimedHead ?? latest;
+    if (BigInt(latest.number) < BigInt(head.number) ||
+        BigInt(head.number) - BigInt(inclusion.number) + 1n < BigInt(minConfirmations)) {
+      throw new RpcError('RPC_UNAVAILABLE', 'Provider head does not meet the requested confirmation depth or evidence head.');
+    }
+    const evidence = { txHash, transaction, receipt, inclusion, parent, head };
+    const issue = inclusionIssue({ ...evidence, state: { before: null, after: null } }, {
+      chainId: CHAIN_ID, confirmationPolicy: { minConfirmations },
+    });
+    if (issue) throw new RpcError('RPC_MISMATCH', issue);
+    await Promise.all([this.checkCanonical(parent), this.checkCanonical(inclusion)]);
+    await this.checkCanonical(head);
+    return evidence;
   }
 
   async #stateRead<Value>(method: StateMethod, params: unknown[], block: Anchor, decode: (raw: unknown) => Value): Promise<Value | null> {
