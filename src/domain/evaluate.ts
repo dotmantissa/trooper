@@ -1,6 +1,7 @@
+import { compatibleAnchors, sameAnchor } from './anchors.js';
 import { observeChallenge } from './challenge.js';
-import { matchesIntent, supportedScenario, supportedType } from './profile.js';
-import { CHALLENGE_PROFILE, type Anchor, type Assertion, type Bundle, type Decimal, type Evaluation, type ExitCode, type Measures, type Spec, type Verdict } from './types.js';
+import { isDynamicFee, matchesIntent, supportedScenario, supportedType } from './profile.js';
+import { CHALLENGE_PROFILE, type Assertion, type Bundle, type Decimal, type Evaluation, type ExitCode, type Measures, type Spec, type Verdict } from './types.js';
 import { specDigest } from './wire.js';
 
 export function exitCode(assertions: Assertion[]): ExitCode {
@@ -10,10 +11,6 @@ export function exitCode(assertions: Assertion[]): ExitCode {
 
 export function verdict(code: ExitCode): Verdict {
   return code === 0 ? 'PASS' : code === 1 ? 'FAIL' : 'INCONCLUSIVE';
-}
-
-export function sameAnchor(left: Anchor, right: Anchor): boolean {
-  return left.hash === right.hash && left.number === right.number;
 }
 
 export function assertion(bundle: Bundle, id: string, status: Verdict, reason: string,
@@ -38,12 +35,13 @@ export function inclusionIssue(bundle: Pick<Bundle, 'txHash' | 'transaction' | '
       inclusion.transactions.lastIndexOf(tx.hash) !== Number(tx.position.index) ||
       tx.type !== receipt.type || tx.sender !== receipt.sender || tx.target !== receipt.target ||
       parent.hash !== inclusion.parentHash || BigInt(parent.number) + 1n !== BigInt(inclusion.number) ||
-      parent.hash === inclusion.hash ||
-      (head.number === inclusion.number && head.hash !== inclusion.hash) ||
-      (head.number !== inclusion.number && (head.hash === inclusion.hash || head.hash === parent.hash))) {
+      compatibleAnchors([bundle]) === null) {
     return 'Transaction, receipt, block membership or block anchors disagree.';
   }
-  if (BigInt(receipt.gasUsed) > BigInt(tx.gasLimit) ||
+  if (isDynamicFee(tx.type) && (tx.maxFeePerGas === null || tx.maxPriorityFeePerGas === null)) {
+    return 'The dynamic-fee envelope is missing a fee cap.';
+  }
+  if (BigInt(receipt.gasUsed) === 0n || BigInt(receipt.gasUsed) > BigInt(tx.gasLimit) ||
       (tx.maxFeePerGas !== null && BigInt(receipt.effectiveGasPrice) > BigInt(tx.maxFeePerGas)) ||
       (tx.maxFeePerGas !== null && tx.maxPriorityFeePerGas !== null && BigInt(tx.maxPriorityFeePerGas) > BigInt(tx.maxFeePerGas))) {
     return 'Receipt gas or envelope fee caps contradict the transaction.';

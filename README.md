@@ -30,7 +30,7 @@ trooper capture --spec FILE --case ID --tx HASH --out FILE
 trooper gate --spec FILE --candidate FILE [--baseline FILE] [--rpc] [--format human|json]
 ```
 
-Run `node dist/cli.js` in place of `trooper` from a checkout. `capture` takes an existing transaction hash, validates inclusion and confirmation depth, and writes normalized evidence to a **new** file. It does not decide whether the application passed. Unavailable state reads are stored as `null`, not zero. `gate` selects the case from the candidate bundle; provide `--baseline` to require a passing, comparable baseline. JSON mode emits a versioned report to stdout and keeps errors on stderr.
+Run `node dist/cli.js` in place of `trooper` from a checkout. `capture` takes an existing transaction hash, validates inclusion and confirmation depth, and writes normalized evidence to a **new** file. It does not decide whether the application passed. Unavailable state reads are stored as `null`, not zero. `gate` selects the case from the candidate bundle; provide `--baseline` to require a passing, comparable baseline. The CLI and submission reviewer read regular UTF-8 JSON files up to 4 MiB. JSON mode emits a versioned report to stdout and keeps errors on stderr.
 
 | Gate exit | Meaning |
 | --- | --- |
@@ -53,14 +53,14 @@ node dist/cli.js capture --spec specs/release.json --case b-control \
   --out b-control-recapture.json
 ```
 
-Without `--rpc`, the gate checks the supplied data only. With `--rpc`, it independently rebuilds the observations, checks each claimed head and canonical block anchor, and distinguishes `RPC_MISMATCH` from `RPC_UNAVAILABLE`. The seven-receipt submission check can take a few minutes on the public RPC. An unavailable read cannot corroborate a supplied value. Synthetic evidence is not eligible for independent verification. `rpc-checked` means agreement with the configured provider, not a cryptographic state proof; use a separately configured provider when reviewing a release.
+Without `--rpc`, the gate checks the supplied data only. With `--rpc`, it independently rebuilds the observations, checks each claimed head and canonical block anchor, and distinguishes `RPC_MISMATCH` from `RPC_UNAVAILABLE`. Checks involving more than one capture use separate RPC deadlines and recheck their anchors after all captures are read. The seven-receipt submission check can take a few minutes on the public RPC. An unavailable read cannot corroborate a supplied value. Synthetic evidence is not eligible for independent verification. `rpc-checked` means agreement with the configured provider, not a cryptographic state proof; use a separately configured provider when reviewing a release.
 
 ### Attribution limits
 
 - **ChallengeSponsor:** the adapter checks pinned runtime bytecode and receipt-bound `QuotaReserved` logs against `granted(address)` and `remainingBudgetWei(address)` at the parent and inclusion blocks. It distinguishes an included sponsor decline, an approved `ReferenceApp.run(0)` revert, a sponsored success, and the ordinary `willPay` diagnostic. A reservation proves neither successful app execution nor fee settlement on its own.
 - **FaucetSponsor:** the legacy profile supports an empty, zero-value native self-call to a code-free sender and reads same-period `allowanceOf(address)`. The [public warmup](SUBMISSION_PROOF.md#reproducible-public-observation) and synthetic over-budget fixture remain separate from entrant proof.
 - **Fee attribution:** a code-free sender and a single-transaction block without observed system transfers are required. The ordinary balance and registry `lockedBalanceOf(address)` reconcile separately with `gasUsed × effectiveGasPrice`. Contract calls use checked block heights; balance and code reads prefer hash anchors. Canonical hashes are checked before and after state reads. Missing or contradictory evidence is not proof that the sponsor paid.
-- **Comparison:** both transactions must succeed with the same call, sender, payer, and fee caps. ChallengeSponsor also requires empty payer data and access lists, consecutive nonces, and continuous observed role quotas and sender balance. The gate does not prove facts between state anchors or bind a transaction to a source commit. TargetedSponsor, arbitrary apps, and production networks are out of scope.
+- **Comparison:** both transactions must succeed with the same call, sender, payer, and fee caps and agree on any shared block anchors. Native sponsored and type `0x2` envelopes require both fee caps; an included receipt must report positive gas used. ChallengeSponsor also requires empty payer data and access lists, consecutive nonces, and continuous observed role quotas and sender balance. The gate does not prove facts between state anchors or bind a transaction to a source commit. TargetedSponsor, arbitrary apps, and production networks are out of scope.
 
 ## Development and release
 

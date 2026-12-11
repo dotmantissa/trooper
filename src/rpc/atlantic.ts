@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
-import { inclusionIssue, sameAnchor } from '../domain/evaluate.js';
+import { sameAnchor } from '../domain/anchors.js';
+import { inclusionIssue } from '../domain/evaluate.js';
+import { isDynamicFee } from '../domain/profile.js';
 import { CHAIN_ID, CHALLENGE_PROFILE, PROFILE, type Address, type Anchor, type Decimal, type Hex, type Inclusion, type ProfileId, type Quota,
   type Receipt, type Reservation, type Scenario, type Snapshot, type Spec, type Transaction } from '../domain/types.js';
 import { RpcClient, RpcError } from './client.js';
@@ -97,20 +99,23 @@ export class Atlantic {
     const chainId = Number(quantity(tx.chainId, label));
     if (!Number.isSafeInteger(chainId)) bad(label);
     const calldata = hex(tx.input, /^0x(?:[\da-f]{2})*$/i, label);
+    const type = hex(tx.type, /^0x(?:0|[1-9a-f][\da-f]?)$/i, label);
+    const maxFeePerGas = tx.maxFeePerGas == null ? null : quantity(tx.maxFeePerGas, label);
+    const maxPriorityFeePerGas = tx.maxPriorityFeePerGas == null ? null : quantity(tx.maxPriorityFeePerGas, label);
+    if (isDynamicFee(type) && (maxFeePerGas === null || maxPriorityFeePerGas === null)) bad('dynamic-fee envelope');
     return {
       hash: hash(tx.hash, label), chainId, sender: address(tx.from, label),
       position: {
         block: { hash: hash(tx.blockHash, label), number: quantity(tx.blockNumber, label) },
         index: quantity(tx.transactionIndex, label),
       },
-      type: hex(tx.type, /^0x(?:0|[1-9a-f][\da-f]?)$/i, label),
+      type,
       target: tx.to === null ? null : address(tx.to, label), calldata,
       valueWei: quantity(tx.value, label), nonce: quantity(tx.nonce, label), gasLimit: quantity(tx.gas, label),
       payer: tx.payer == null ? null : address(tx.payer, label),
       emptyPayerData: tx.payerData == null ? null : hex(tx.payerData, /^0x(?:[\da-f]{2})*$/i, label) === '0x',
       ...(profileId === CHALLENGE_PROFILE.id ? { emptyAccessList: Array.isArray(tx.accessList) ? tx.accessList.length === 0 : null } : {}),
-      maxFeePerGas: tx.maxFeePerGas == null ? null : quantity(tx.maxFeePerGas, label),
-      maxPriorityFeePerGas: tx.maxPriorityFeePerGas == null ? null : quantity(tx.maxPriorityFeePerGas, label),
+      maxFeePerGas, maxPriorityFeePerGas,
     };
   }
 
@@ -163,6 +168,9 @@ export class Atlantic {
     const [inclusion, latest] = await Promise.all([this.inclusion(transaction.position.block.hash), this.head()]);
     const parent = await this.parent(inclusion.parentHash);
     const head = claimedHead ?? latest;
+    if (head.number === latest.number && !sameAnchor(head, latest)) {
+      throw new RpcError('RPC_MISMATCH', 'The latest block and claimed head disagree at the same height.');
+    }
     if (BigInt(latest.number) < BigInt(head.number) ||
         BigInt(head.number) - BigInt(inclusion.number) + 1n < BigInt(minConfirmations)) {
       throw new RpcError('RPC_UNAVAILABLE', 'Provider head does not meet the requested confirmation depth or evidence head.');

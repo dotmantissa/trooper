@@ -1,5 +1,6 @@
 import { parseArgs } from 'node:util';
 import { address, hash, InputError } from '../dist/domain/wire.js';
+import { recheckAnchors } from '../dist/recheck.js';
 import { Atlantic } from '../dist/rpc/atlantic.js';
 import { RpcClient, RpcError } from '../dist/rpc/client.js';
 
@@ -53,11 +54,15 @@ if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
 } else {
   try {
     const { accounts, sponsor, boundaries, control, depth } = options(args);
-    const atlantic = new Atlantic(new RpcClient(process.env.TROOPER_RPC_URL));
-    await atlantic.verifyChain();
+    const connect = () => new Atlantic(new RpcClient(process.env.TROOPER_RPC_URL));
+    const confirm = async (txHash) => {
+      const atlantic = connect();
+      await atlantic.verifyChain();
+      return atlantic.confirmed(txHash, depth);
+    };
     const boundaryReceipts = [];
-    for (const txHash of boundaries) boundaryReceipts.push(await atlantic.confirmed(txHash, depth));
-    const controlReceipt = await atlantic.confirmed(control, depth);
+    for (const txHash of boundaries) boundaryReceipts.push(await confirm(txHash));
+    const controlReceipt = await confirm(control);
     for (const boundary of boundaryReceipts) {
       if (![accounts.a, accounts.c].includes(boundary.transaction.sender) ||
           !precedes(boundary.receipt.position, controlReceipt.receipt.position)) {
@@ -68,7 +73,7 @@ if (args.length === 1 && ['--help', '-h'].includes(args[0])) {
         controlReceipt.receipt.status !== '1' || controlReceipt.transaction.payer !== sponsor || controlReceipt.receipt.payer !== sponsor) {
       throw new InputError('The control must be a successful Account B native receipt with the designated payer in the transaction and receipt.');
     }
-    for (const item of [...boundaryReceipts, controlReceipt]) await atlantic.checkCanonical(item.inclusion);
+    await recheckAnchors([...boundaryReceipts, controlReceipt], connect());
     console.log(JSON.stringify({
       schemaVersion: 1, receiptChecks: 'PASS', boundaryOutcomes: 'NOT_VERIFIED', quotaAndSettlement: 'NOT_VERIFIED',
       boundaries: boundaryReceipts.map(observation), control: observation(controlReceipt),

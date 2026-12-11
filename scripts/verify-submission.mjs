@@ -1,27 +1,26 @@
-import { readFile } from 'node:fs/promises';
+import { compatibleAnchors } from '../dist/domain/anchors.js';
 import { compareCases } from '../dist/domain/compare.js';
 import { evaluateCase } from '../dist/domain/evaluate.js';
 import { InputError, parseBundle, parseSpec } from '../dist/domain/wire.js';
-import { recheckBundle } from '../dist/recheck.js';
+import { readJson } from '../dist/json-file.js';
+import { recheckAnchors, recheckBundle } from '../dist/recheck.js';
 import { Atlantic } from '../dist/rpc/atlantic.js';
 import { RpcClient, RpcError } from '../dist/rpc/client.js';
 
 const exercises = ['c-budget-decline', 'a-call-decline', 'b-control', 'a-app-revert', 'a-ordinary-call'];
 const usage = 'Usage: npm run verify:submission [-- --rpc]';
 
-async function read(path) {
-  try {
-    return JSON.parse(await readFile(new URL(`../${path}`, import.meta.url), 'utf8'));
-  } catch {
-    throw new InputError(`Cannot read ${path} as JSON.`);
-  }
+function read(path) {
+  return readJson(new URL(`../${path}`, import.meta.url), path);
 }
 
 async function verify(useRpc) {
   const spec = parseSpec(await read('specs/release.json'));
+  const bundles = [];
   const hashes = new Set();
   let previousBlock = 0n;
   const mode = useRpc ? 'rpc-checked' : 'offline';
+  const connect = () => new Atlantic(new RpcClient(process.env.TROOPER_RPC_URL));
 
   async function load(id, caseId = id) {
     const bundle = parseBundle(await read(`proof/${id}.json`));
@@ -31,9 +30,10 @@ async function verify(useRpc) {
     }
     hashes.add(bundle.txHash);
     previousBlock = BigInt(bundle.inclusion.number);
+    bundles.push(bundle);
+    if (!compatibleAnchors(bundles)) throw new InputError(`${id}: block anchors conflict with other evidence.`);
     if (!useRpc) return bundle;
-    const atlantic = new Atlantic(new RpcClient(process.env.TROOPER_RPC_URL));
-    const checked = await recheckBundle(spec, bundle, atlantic);
+    const checked = await recheckBundle(spec, bundle, connect());
     if (checked.missing.length) throw new InputError(`${id}: RPC could not corroborate ${checked.missing.join(', ')}.`);
     return checked.bundle;
   }
@@ -58,6 +58,7 @@ async function verify(useRpc) {
       nonPassing.length !== 1 || nonPassing[0].id !== 'QUOTA_BUDGET' || nonPassing[0].verdict !== 'FAIL') {
     throw new InputError('Expected a passing comparable baseline and a candidate that fails only QUOTA_BUDGET.');
   }
+  if (useRpc) await recheckAnchors(bundles, connect());
   line('baseline', baseline, pair.baseline);
   line('candidate', candidate, pair.candidate);
   const [budget] = nonPassing;

@@ -1,5 +1,9 @@
 import { CHALLENGE_PROFILE, type Scenario, type Spec, type Transaction } from './types.js';
 
+export function isDynamicFee(type: Transaction['type']): boolean {
+  return type === '0x53' || type === '0x2';
+}
+
 export function isReferenceRun(calldata: string): boolean {
   return calldata.startsWith(CHALLENGE_PROFILE.runSelector) && calldata.length === 74;
 }

@@ -1,12 +1,11 @@
 #!/usr/bin/env node
-import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
 import { collect, writeCapture } from './capture.js';
 import { compareCases } from './domain/compare.js';
 import { verdict } from './domain/evaluate.js';
 import { hash, InputError, parseBundle, parseSpec } from './domain/wire.js';
-import { recheckBundle } from './recheck.js';
+import { readJson } from './json-file.js';
+import { recheckAnchors, recheckBundle } from './recheck.js';
 import { incomplete, render } from './report.js';
 import { Atlantic } from './rpc/atlantic.js';
 import { RpcClient, RpcError } from './rpc/client.js';
@@ -30,29 +29,6 @@ function parseOptions<Options extends typeof GATE_OPTIONS | typeof CAPTURE_OPTIO
     return parsed.values;
   } catch {
     throw new InputError(USAGE);
-  }
-}
-
-async function readJson(path: string, label: string): Promise<unknown> {
-  const limit = 4 * 1024 * 1024;
-  try {
-    const handle = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
-    try {
-      const stat = await handle.stat();
-      if (!stat.isFile() || stat.size > limit) throw new Error();
-      const buffer = Buffer.alloc(limit + 1);
-      let length = 0;
-      while (length <= limit) {
-        const { bytesRead } = await handle.read(buffer, length, buffer.length - length, length);
-        if (!bytesRead) return JSON.parse(new TextDecoder('utf8', { fatal: true }).decode(buffer.subarray(0, length))) as unknown;
-        length += bytesRead;
-      }
-      throw new Error();
-    } finally {
-      await handle.close();
-    }
-  } catch {
-    throw new InputError(`Cannot read ${label} as a JSON file (4 MiB limit).`);
   }
 }
 
@@ -90,14 +66,15 @@ async function main(args: string[]): Promise<number> {
     let baseline = values.baseline ? parseBundle(await readJson(values.baseline, 'baseline')) : null;
     const missing: string[] = [];
     if (values.rpc) {
-      const atlantic = new Atlantic(new RpcClient(process.env.TROOPER_RPC_URL));
-      const checked = await recheckBundle(spec, candidate, atlantic);
+      const connect = () => new Atlantic(new RpcClient(process.env.TROOPER_RPC_URL));
+      const checked = await recheckBundle(spec, candidate, connect());
       candidate = checked.bundle;
       missing.push(...checked.missing.map((field) => `candidate.${field}`));
       if (baseline) {
-        const checkedBaseline = await recheckBundle(spec, baseline, atlantic);
+        const checkedBaseline = await recheckBundle(spec, baseline, connect());
         baseline = checkedBaseline.bundle;
         missing.push(...checkedBaseline.missing.map((field) => `baseline.${field}`));
+        await recheckAnchors([baseline, candidate], connect());
       }
     }
     const mode = !values.rpc ? 'offline' : missing.length ? 'rpc-unverified' : 'rpc-checked';

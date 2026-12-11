@@ -11,7 +11,7 @@ import { promisify } from 'node:util';
 import { collect } from '../dist/capture.js';
 import { evaluateCase } from '../dist/domain/evaluate.js';
 import { parseBundle, parseSpec } from '../dist/domain/wire.js';
-import { recheckBundle } from '../dist/recheck.js';
+import { recheckAnchors, recheckBundle } from '../dist/recheck.js';
 import { Atlantic } from '../dist/rpc/atlantic.js';
 import { RpcClient } from '../dist/rpc/client.js';
 
@@ -72,8 +72,10 @@ async function provider(context, respond = () => undefined, { numberOnly = false
     const result = respond({ method, params, requests });
     if (result?.stall) return;
     if (result?.http) {
+      if (result.onClose) response.once('close', result.onClose);
       response.writeHead(result.http, result.headers ?? {});
-      response.end(MOCK_SECRET);
+      if (result.headersOnly) response.flushHeaders();
+      else response.end(MOCK_SECRET);
       return;
     }
     const forceNumber = numberOnly && typeof params[1] === 'object';
@@ -111,6 +113,8 @@ test('wrong chain, absent transaction, conflicting receipt, shallow head and reo
   const cases = [
     [(method) => method === 'eth_chainId' ? { result: '0x1' } : undefined, 'RPC_MISMATCH'],
     [(method) => method === 'eth_getTransactionByHash' ? { result: null } : undefined, 'RPC_UNAVAILABLE'],
+    [(method, params) => method === 'eth_getTransactionByHash' ?
+      { result: { ...answer(method, params), maxPriorityFeePerGas: null } } : undefined, 'RPC_UNAVAILABLE'],
     [(method, params) => method === 'eth_getTransactionReceipt' ? { result: { ...answer(method, params), transactionIndex: '0x1' } } : undefined, 'RPC_MISMATCH'],
     [(method, params) => method === 'eth_getBlockByNumber' && params[0] === 'latest' ? { result: header(inclusion) } : undefined, 'RPC_UNAVAILABLE'],
     [(method, params, requests) => method === 'eth_getBlockByNumber' && params[0] === quantity(inclusion.number) &&
@@ -121,6 +125,25 @@ test('wrong chain, absent transaction, conflicting receipt, shallow head and reo
     const { adapter } = await provider(context, ({ method, params, requests }) => respond(method, params, requests));
     await assert.rejects(collect(spec, fixture.caseId, fixture.txHash, adapter), { kind });
   }
+});
+
+test('RPC rejects an inconsistent latest hash at the claimed head height', async (context) => {
+  const { adapter } = await provider(context, ({ method, params }) => method === 'eth_getBlockByNumber' && params[0] === 'latest' ?
+    { result: header({ ...head, hash: '0x' + '1'.repeat(64) }) } : undefined);
+  await assert.rejects(recheckBundle(spec, fixture, adapter), { kind: 'RPC_MISMATCH' });
+});
+
+test('the final RPC check rereads each unique anchor and catches a later canonical change', async (context) => {
+  let changed = false;
+  const { adapter, requests } = await provider(context, ({ method, params }) => changed && method === 'eth_getBlockByNumber' &&
+    params[0] === quantity(inclusion.number) ? { result: header({ ...inclusion, hash: '0x' + '1'.repeat(64) }) } : undefined);
+  await recheckBundle(spec, fixture, adapter);
+  const previousCalls = requests.length;
+  await recheckAnchors([fixture, fixture], adapter);
+  assert.deepEqual(requests.slice(previousCalls).map(({ method, params }) => [method, params[0]]).sort(),
+    [parent, inclusion, head].map(({ number }) => ['eth_getBlockByNumber', quantity(number)]).sort());
+  changed = true;
+  await assert.rejects(recheckAnchors([fixture], adapter), { kind: 'RPC_MISMATCH' });
 });
 
 test('recheck distinguishes altered evidence from unavailable historical reads', async (context) => {
@@ -153,6 +176,16 @@ test('RPC limits retries, blocks redirects and never dispatches methods outside 
   const slow = await provider(context, () => ({ stall: true }));
   await assert.rejects(new RpcClient(slow.endpoint, 30).read('eth_chainId'), { kind: 'RPC_UNAVAILABLE' });
   assert.ok(slow.requests.length <= 2);
+});
+
+test('RPC cancels a response that declares more bytes than the response limit', { timeout: 3000 }, async (context) => {
+  let onClose;
+  const closed = new Promise((resolve) => { onClose = resolve; });
+  const { endpoint } = await provider(context, () => ({
+    http: 200, headers: { 'Content-Length': 4 * 1024 * 1024 + 1 }, headersOnly: true, onClose,
+  }));
+  await assert.rejects(new RpcClient(endpoint).read('eth_chainId'), { kind: 'RPC_UNAVAILABLE' });
+  await closed;
 });
 
 test('CLI capture is atomic, refuses overwrites, and rejects altered RPC-checked claims', async (context) => {
@@ -204,6 +237,50 @@ test('RPC mode preserves a freshly corroborated quota failure when settlement re
     assert.equal(report.evidenceMode, 'rpc-unverified');
     assert.equal(report.candidate.assertions.find((check) => check.id === 'FEE_SOURCE').verdict, 'INCONCLUSIVE');
     assert.equal(report.candidate.assertions.find((check) => check.id === 'QUOTA_BUDGET').verdict, 'FAIL');
+    return true;
+  });
+});
+
+test('paired RPC gate rejects a candidate that becomes noncanonical during baseline verification', async (context) => {
+  const baseline = structuredClone(fixture);
+  baseline.provenance = 'Earlier observation from a local mock provider.';
+  baseline.txHash = baseline.transaction.hash = baseline.receipt.txHash = '0x' + '1'.repeat(64);
+  baseline.transaction.nonce = '0';
+  baseline.transaction.gasLimit = '90000';
+  baseline.parent = { hash: '0x' + '2'.repeat(64), number: (BigInt(inclusion.number) - 3n).toString() };
+  const baselineBlock = { hash: '0x' + '3'.repeat(64), number: (BigInt(inclusion.number) - 2n).toString() };
+  baseline.inclusion = { ...inclusion, ...baselineBlock, parentHash: baseline.parent.hash, transactions: [baseline.txHash] };
+  baseline.transaction.position.block = baseline.receipt.position.block = baseline.state.after.block = baselineBlock;
+  baseline.state.before.block = baseline.parent;
+  const baselineKeys = new Set([baseline.txHash, baselineBlock.hash, baseline.parent.hash,
+    quantity(baselineBlock.number), quantity(baseline.parent.number)]);
+  let changed = false;
+  let checkingBaseline = false;
+  const { endpoint } = await provider(context, ({ method, params }) => {
+    const [key, tag] = params;
+    if (method === 'eth_getTransactionByHash' && key === baseline.txHash) checkingBaseline = true;
+    if (changed && checkingBaseline && method === 'eth_getBlockByNumber' && key === quantity(inclusion.number)) {
+      return { result: header({ ...inclusion, hash: '0x' + '4'.repeat(64) }) };
+    }
+    return baselineKeys.has(key) || baselineKeys.has(tag?.blockHash ?? tag) ? { result: answer(method, params, baseline) } : undefined;
+  });
+  const folder = await mkdtemp(join(tmpdir(), 'trooper-test-'));
+  context.after(() => rm(folder, { recursive: true, force: true }));
+  const path = join(folder, 'baseline.json');
+  await writeFile(path, JSON.stringify(baseline));
+  const run = () => write(process.execPath, ['dist/cli.js', 'gate', '--spec', specPath, '--candidate', fixturePath,
+    '--baseline', path, '--rpc', '--format', 'json'], { env: { ...process.env, TROOPER_RPC_URL: endpoint } });
+  const report = JSON.parse((await run()).stdout);
+  assert.equal(report.evidenceMode, 'rpc-checked');
+  assert.equal(report.comparison.verdict, 'PASS');
+
+  checkingBaseline = false;
+  changed = true;
+  await assert.rejects(run(), (error) => {
+    const report = JSON.parse(error.stdout);
+    assert.equal(error.code, 2);
+    assert.equal(report.evidenceMode, 'rpc-unverified');
+    assert.equal(report.issues[0].kind, 'RPC_MISMATCH');
     return true;
   });
 });

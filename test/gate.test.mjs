@@ -1,10 +1,15 @@
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
+import { mkdtemp, rm, truncate, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { compareCases } from '../dist/domain/compare.js';
 import { evaluateCase } from '../dist/domain/evaluate.js';
 import { parseBundle, parseSpec, specDigest } from '../dist/domain/wire.js';
+import { readJson } from '../dist/json-file.js';
 
 const manifest = 'specs/faucet.json';
 const publicFile = 'fixtures/public/faucet-warmup.json';
@@ -45,6 +50,34 @@ test('public fixture passes the equal threshold with independent exact measures'
   const large = mock();
   large.transaction.gasLimit = '9007199254740993';
   assert.equal(evaluateCase(spec, parseBundle(large)).measures.maxGasBudgetWei, '9007199254740993000000000');
+});
+
+test('missing dynamic fee caps and a zero-gas receipt cannot support a verdict', () => {
+  const absentCap = mock();
+  absentCap.transaction.maxFeePerGas = null;
+  const absentPriority = mock();
+  absentPriority.transaction.maxPriorityFeePerGas = null;
+  const zeroGas = mock();
+  zeroGas.receipt.gasUsed = '0';
+  for (const bundle of [absentCap, absentPriority, zeroGas]) {
+    const result = evaluateCase(spec, parseBundle(bundle));
+    assert.equal(result.exitCode, 2);
+    assert.equal(check(result, 'INCLUSION'), 'INCONCLUSIVE');
+  }
+});
+
+test('evidence loader accepts bounded UTF-8 JSON files and rejects invalid input', async (context) => {
+  const directory = await mkdtemp(join(tmpdir(), 'trooper-evidence-'));
+  context.after(() => rm(directory, { force: true, recursive: true }));
+  const path = join(directory, 'evidence.json');
+  const input = pathToFileURL(path);
+  await writeFile(path, '{"checked":true}');
+  assert.deepEqual(await readJson(input, 'fixture'), { checked: true });
+  await assert.rejects(readJson(directory, 'fixture'), /regular JSON file/);
+  await truncate(path, 4 * 1024 * 1024 + 1);
+  await assert.rejects(readJson(input, 'fixture'), /4 MiB limit/);
+  await writeFile(path, Buffer.from([0x22, 0xc3, 0x28, 0x22]));
+  await assert.rejects(readJson(input, 'fixture'), /regular JSON file/);
 });
 
 test('synthetic successful overage fails even without unrelated settlement evidence', () => {

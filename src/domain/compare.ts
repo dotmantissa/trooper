@@ -1,11 +1,11 @@
+import { compatibleAnchors } from './anchors.js';
 import { assertion, evaluateCase, verdict } from './evaluate.js';
 import { CHALLENGE_PROFILE, type Assertion, type Bundle, type EvidenceMode, type Report, type Spec } from './types.js';
 
 function continuousChallengeState(baseline: Bundle, candidate: Bundle, senderRole: string, protectedRoles: string[]): boolean {
   const before = baseline.state.after;
   const after = candidate.state.before;
-  return !!before && !!after && (before.block.number === after.block.number) === (before.block.hash === after.block.hash) &&
-    before.balances[senderRole] != null && before.balances[senderRole] === after.balances[senderRole] &&
+  return !!before && !!after && before.balances[senderRole] != null && before.balances[senderRole] === after.balances[senderRole] &&
     [senderRole, ...protectedRoles].every((role) => {
       const previous = before.quotas[role];
       const current = after.quotas[role];
@@ -20,6 +20,7 @@ export function compareCases(spec: Spec, candidate: Bundle, baseline: Bundle | n
   let comparison: Assertion | null = null;
   let code = candidateResult.exitCode;
   if (baseline && baselineResult) {
+    const anchorsAgree = compatibleAnchors([baseline, candidate]) !== null;
     const rules = spec.cases.find((scenario) => scenario.id === candidate.caseId);
     const previous = baseline.transaction;
     const current = candidate.transaction;
@@ -33,7 +34,7 @@ export function compareCases(spec: Spec, candidate: Bundle, baseline: Bundle | n
       candidateResult.assertions.every((check) => check.id === 'QUOTA_BUDGET' || check.verdict === 'PASS') &&
       continuousChallengeState(baseline, candidate, rules.senderRole, rules.protectedRoles) :
       baselineQuota && candidateQuota && 'period' in baselineQuota && 'period' in candidateQuota && baselineQuota.period === candidateQuota.period;
-    const comparable = baselineResult.exitCode === 0 && rules && previous && current &&
+    const comparable = anchorsAgree && baselineResult.exitCode === 0 && rules && previous && current &&
       candidate.caseId === baseline.caseId && candidate.specDigest === baseline.specDigest &&
       candidateResult.measures.execution === 'success' && baselineResult.measures.execution === 'success' &&
       baselineResult.measures.quotaDebitWei !== null && candidateResult.measures.quotaDebitWei !== null &&
@@ -47,7 +48,8 @@ export function compareCases(spec: Spec, candidate: Bundle, baseline: Bundle | n
     const continuity = challenge ? 'continuous anchored role state and consecutive nonces' : 'the same observed quota period';
     comparison = assertion(candidate, 'COMPARABILITY', comparable ? 'PASS' : 'INCONCLUSIVE', comparable ?
       `Passing baseline and later candidate have the same successful intent, payer and fee caps with ${continuity}; gas limits differ.` :
-      `Expected a passing baseline and a later, distinct same-intent success with ${continuity} and a different gas setting.`,
+      !anchorsAgree ? 'Baseline and candidate claim conflicting block anchors.' :
+        `Expected a passing baseline and a later, distinct same-intent success with ${continuity} and a different gas setting.`,
     'same intent; different gas limits', previous && current ? `${previous.gasLimit} → ${current.gasLimit}` : null, ['transaction']);
     comparison.evidence.push({ txHash: baseline.txHash, blockHash: baseline.inclusion?.hash ?? null, source: 'baseline transaction' });
     if (!comparable) code = 2;

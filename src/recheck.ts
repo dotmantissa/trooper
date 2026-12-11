@@ -1,9 +1,19 @@
 import { collect } from './capture.js';
+import { compatibleAnchors, type EvidenceAnchors } from './domain/anchors.js';
 import { inclusionIssue } from './domain/evaluate.js';
 import type { Bundle, Spec } from './domain/types.js';
 import { canonicalJson, parseBundle, specDigest } from './domain/wire.js';
 import type { Atlantic } from './rpc/atlantic.js';
 import { RpcError } from './rpc/client.js';
+
+export async function recheckAnchors(bundles: readonly EvidenceAnchors[], atlantic: Atlantic): Promise<void> {
+  const anchors = compatibleAnchors(bundles);
+  if (!anchors) throw new RpcError('RPC_MISMATCH', 'Evidence claims conflicting block anchors.');
+  const batchSize = 4;
+  for (let offset = 0; offset < anchors.length; offset += batchSize) {
+    await Promise.all(anchors.slice(offset, offset + batchSize).map((anchor) => atlantic.checkCanonical(anchor)));
+  }
+}
 
 function corroborate(claimed: unknown, observed: unknown, label: string, missing: string[]): unknown {
   if (claimed === null || claimed === observed) return claimed;

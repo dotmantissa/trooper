@@ -32,12 +32,13 @@ function safeCall(params: unknown[]): boolean {
 async function readResponse(response: Response): Promise<unknown> {
   const limit = 4 * 1024 * 1024;
   const size = response.headers.get('content-length');
-  if ((size !== null && Number(size) > limit) || !response.body) throw new Error();
+  if (!response.body) throw new Error();
   const reader = response.body.getReader();
   const decoder = new TextDecoder('utf8', { fatal: true });
   let result = '';
   let bytes = 0;
   try {
+    if (size !== null && Number(size) > limit) throw new Error();
     while (true) {
       const chunk = await reader.read();
       if (chunk.done) break;

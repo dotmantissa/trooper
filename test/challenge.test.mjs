@@ -102,6 +102,23 @@ test('same-intent live successes isolate an observed quota regression', () => {
   assert.equal(pair.baseline.measures.settledFeeWei, pair.candidate.measures.settledFeeWei);
 });
 
+test('pairs require one consistent set of block hashes and heights', () => {
+  const baseline = load('baseline');
+  const candidate = parseBundle(load('candidate'));
+  const sharedHead = parseBundle(mocked({ ...baseline, head: candidate.head }));
+  assert.equal(compareCases(spec, candidate, sharedHead).comparison.verdict, 'PASS');
+  for (const head of [
+    { ...baseline.head, number: candidate.parent.number },
+    { ...baseline.head, hash: candidate.inclusion.hash },
+  ]) {
+    const conflicting = parseBundle(mocked({ ...baseline, head }));
+    assert.equal(evaluateCase(spec, conflicting).exitCode, 0);
+    const pair = compareCases(spec, candidate, conflicting);
+    assert.equal(pair.exitCode, 2);
+    assert.match(pair.comparison.reason, /conflicting block anchors/);
+  }
+});
+
 test('changed observed role state, nonces, access lists and fee caps make plans incomparable', () => {
   const baseline = parseBundle(load('baseline'));
   const candidate = load('candidate');
