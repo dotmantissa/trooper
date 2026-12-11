@@ -1,0 +1,134 @@
+{
+  "schemaVersion": 1,
+  "specDigest": "04524eb38c6471babd85de7da8c2890f14ef51dc31348f0d33a31d27f985df9c",
+  "caseId": "quota-budget",
+  "chainId": 688689,
+  "profileId": "atlantic-challenge-v1",
+  "capturedAt": "2026-12-11T07:33:09.795Z",
+  "source": "challenge-live",
+  "provenance": "Read-only Atlantic ChallengeSponsor profile capture.",
+  "txHash": "0x1f5051197d3c44d968df4e27b0b1ec20cdacdb17ea49573f65750d7a8cb2d04d",
+  "parent": {
+    "hash": "0x837760fe44d0899db28f2d4d5e1886c2f8939d1ad332f31612511e593701721c",
+    "number": "34396932"
+  },
+  "inclusion": {
+    "hash": "0xb0e4c0712505f7ac50ed376613c61da0c53c68ff573c3f0679a0926b9cb53dc8",
+    "number": "34396933",
+    "parentHash": "0x837760fe44d0899db28f2d4d5e1886c2f8939d1ad332f31612511e593701721c",
+    "transactions": [
+      "0x1f5051197d3c44d968df4e27b0b1ec20cdacdb17ea49573f65750d7a8cb2d04d"
+    ],
+    "noSystemTransfers": true
+  },
+  "head": {
+    "hash": "0x160348d3683456cad16b8baf6da69b4827aa8388b93a90de9c96236d18e979d1",
+    "number": "34397048"
+  },
+  "transaction": {
+    "hash": "0x1f5051197d3c44d968df4e27b0b1ec20cdacdb17ea49573f65750d7a8cb2d04d",
+    "position": {
+      "block": {
+        "hash": "0xb0e4c0712505f7ac50ed376613c61da0c53c68ff573c3f0679a0926b9cb53dc8",
+        "number": "34396933"
+      },
+      "index": "0"
+    },
+    "chainId": 688689,
+    "type": "0x53",
+    "sender": "0x3f388c8b0ca54fe96ee101fc41fbb1009d40e3af",
+    "target": "0x8c8bd92385a2945b1c9dc3e6e33b4b24e09c0983",
+    "calldata": "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001",
+    "valueWei": "0",
+    "nonce": "3",
+    "payer": "0xfa219f1493d5ee63cebc266327e40f0a299d431b",
+    "emptyPayerData": true,
+    "gasLimit": "54000",
+    "maxFeePerGas": "10000000000",
+    "maxPriorityFeePerGas": "0",
+    "emptyAccessList": true
+  },
+  "receipt": {
+    "txHash": "0x1f5051197d3c44d968df4e27b0b1ec20cdacdb17ea49573f65750d7a8cb2d04d",
+    "position": {
+      "block": {
+        "hash": "0xb0e4c0712505f7ac50ed376613c61da0c53c68ff573c3f0679a0926b9cb53dc8",
+        "number": "34396933"
+      },
+      "index": "0"
+    },
+    "type": "0x53",
+    "sender": "0x3f388c8b0ca54fe96ee101fc41fbb1009d40e3af",
+    "target": "0x8c8bd92385a2945b1c9dc3e6e33b4b24e09c0983",
+    "status": "1",
+    "payer": "0xfa219f1493d5ee63cebc266327e40f0a299d431b",
+    "gasUsed": "34266",
+    "effectiveGasPrice": "1000000000",
+    "reservations": [
+      {
+        "sender": "0x3f388c8b0ca54fe96ee101fc41fbb1009d40e3af",
+        "nonce": "3",
+        "reservedWei": "540000000000000",
+        "remainingWei": "17960000000000000"
+      }
+    ]
+  },
+  "state": {
+    "before": {
+      "block": {
+        "hash": "0x837760fe44d0899db28f2d4d5e1886c2f8939d1ad332f31612511e593701721c",
+        "number": "34396932"
+      },
+      "balances": {
+        "a": "3442663000000000",
+        "b": "500000000000000",
+        "c": "2470892000000000"
+      },
+      "lockedBalanceWei": "409995923799000000000",
+      "senderCodeEmpty": true,
+      "quotas": {
+        "a": {
+          "remainingWei": "18500000000000000",
+          "granted": true
+        },
+        "b": {
+          "remainingWei": "9465230000000000",
+          "granted": true
+        },
+        "c": {
+          "remainingWei": "0",
+          "granted": false
+        }
+      },
+      "profileCodeMatches": true
+    },
+    "after": {
+      "block": {
+        "hash": "0xb0e4c0712505f7ac50ed376613c61da0c53c68ff573c3f0679a0926b9cb53dc8",
+        "number": "34396933"
+      },
+      "balances": {
+        "a": "3442663000000000",
+        "b": "500000000000000",
+        "c": "2470892000000000"
+      },
+      "lockedBalanceWei": "409995889533000000000",
+      "senderCodeEmpty": true,
+      "quotas": {
+        "a": {
+          "remainingWei": "17960000000000000",
+          "granted": true
+        },
+        "b": {
+          "remainingWei": "9465230000000000",
+          "granted": true
+        },
+        "c": {
+          "remainingWei": "0",
+          "granted": false
+        }
+      },
+      "profileCodeMatches": true
+    }
+  }
+}

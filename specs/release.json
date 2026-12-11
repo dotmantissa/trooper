@@ -1,0 +1,84 @@
+{
+  "schemaVersion": 1,
+  "chainId": 688689,
+  "profileId": "atlantic-challenge-v1",
+  "contracts": {
+    "sponsor": "0xfa219f1493d5ee63cebc266327e40f0a299d431b",
+    "registry": "0x6971878d08a820dcd2ac83a879752788ade4f6c5"
+  },
+  "roles": {
+    "a": "0x3f388c8b0ca54fe96ee101fc41fbb1009d40e3af",
+    "b": "0xa04fc4eb49d125c51204699438cf5eaf51cb3c39",
+    "c": "0x3726b8bca5edac6a9193d0854e6fb31c42666b72"
+  },
+  "cases": [
+    {
+      "id": "quota-budget",
+      "senderRole": "a",
+      "target": "0x8c8bd92385a2945b1c9dc3e6e33b4b24e09c0983",
+      "calldata": "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001",
+      "valueWei": "0",
+      "expectedExecution": "success",
+      "expectedFeeSource": "sponsor",
+      "maxQuotaDebitWei": "600000000000000",
+      "protectedRoles": ["b", "c"]
+    },
+    {
+      "id": "c-budget-decline",
+      "senderRole": "c",
+      "target": "0x8c8bd92385a2945b1c9dc3e6e33b4b24e09c0983",
+      "calldata": "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001",
+      "valueWei": "0",
+      "expectedExecution": "sponsor-rejection",
+      "expectedFeeSource": "sender",
+      "maxQuotaDebitWei": "0",
+      "protectedRoles": ["a", "b"]
+    },
+    {
+      "id": "a-call-decline",
+      "senderRole": "a",
+      "target": "0x8c8bd92385a2945b1c9dc3e6e33b4b24e09c0983",
+      "calldata": "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001",
+      "valueWei": "1",
+      "expectedExecution": "sponsor-rejection",
+      "expectedFeeSource": "sender",
+      "maxQuotaDebitWei": "0",
+      "protectedRoles": ["b", "c"]
+    },
+    {
+      "id": "b-control",
+      "senderRole": "b",
+      "target": "0x8c8bd92385a2945b1c9dc3e6e33b4b24e09c0983",
+      "calldata": "0xa444f5e90000000000000000000000000000000000000000000000000000000000000001",
+      "valueWei": "0",
+      "expectedExecution": "success",
+      "expectedFeeSource": "sponsor",
+      "maxQuotaDebitWei": "600000000000000",
+      "protectedRoles": ["a", "c"]
+    },
+    {
+      "id": "a-app-revert",
+      "senderRole": "a",
+      "target": "0x8c8bd92385a2945b1c9dc3e6e33b4b24e09c0983",
+      "calldata": "0xa444f5e90000000000000000000000000000000000000000000000000000000000000000",
+      "valueWei": "0",
+      "expectedExecution": "app-revert",
+      "expectedFeeSource": "sponsor",
+      "maxQuotaDebitWei": "1500000000000000",
+      "protectedRoles": ["b", "c"]
+    },
+    {
+      "id": "a-ordinary-call",
+      "senderRole": "a",
+      "target": "0xfa219f1493d5ee63cebc266327e40f0a299d431b",
+      "calldata": "0x1e0cf379000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000a82310000000000000000000000003f388c8b0ca54fe96ee101fc41fbb1009d40e3af000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000186a0000000000000000000000000000000000000000000000000000000003b9aca000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001c000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000fa219f1493d5ee63cebc266327e40f0a299d431b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+      "valueWei": "0",
+      "expectedExecution": "success",
+      "expectedFeeSource": "sender",
+      "maxQuotaDebitWei": "0",
+      "protectedRoles": ["b", "c"]
+    }
+  ],
+  "comparison": "native-gas-buffer",
+  "confirmationPolicy": { "minConfirmations": 3 }
+}

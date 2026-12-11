@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import {
-  CHAIN_ID, PROFILE,
+  CHAIN_ID, CHALLENGE_PROFILE, PROFILE,
   type Address, type Anchor, type Bundle, type Decimal, type Hex, type Inclusion, type Position,
   type Quota, type Receipt, type Scenario, type Snapshot, type Spec, type Transaction,
 } from './types.js';
@@ -97,7 +97,7 @@ const parseScenario: Parser<Scenario> = shape({
   protectedRoles: list(identifier, 32),
 });
 const specShape: Parser<Spec> = shape({
-  schemaVersion: oneOf(1), chainId: oneOf(CHAIN_ID), profileId: oneOf(PROFILE.id),
+  schemaVersion: oneOf(1), chainId: oneOf(CHAIN_ID), profileId: oneOf(PROFILE.id, CHALLENGE_PROFILE.id),
   contracts: shape({ sponsor: address, registry: address }), roles: roleMap(address),
   cases: list(parseScenario, 64), comparison: oneOf('native-gas-buffer'),
   confirmationPolicy: shape({ minConfirmations: positiveInt }),
@@ -105,7 +105,8 @@ const specShape: Parser<Spec> = shape({
 
 export function parseSpec(value: unknown): Spec {
   const spec = specShape(value, 'manifest');
-  if (spec.contracts.sponsor !== PROFILE.sponsor || spec.contracts.registry !== PROFILE.registry) invalid('profile contracts');
+  const profile = spec.profileId === CHALLENGE_PROFILE.id ? CHALLENGE_PROFILE : PROFILE;
+  if (spec.contracts.sponsor !== profile.sponsor || spec.contracts.registry !== profile.registry) invalid('profile contracts');
   const roles = Object.values(spec.roles);
   if (!roles.length || new Set(roles).size !== roles.length || !spec.cases.length ||
       new Set(spec.cases.map((scenario) => scenario.id)).size !== spec.cases.length) invalid('manifest roles or cases');
@@ -132,29 +133,44 @@ export function specDigest(spec: Spec): string {
 
 const anchor: Parser<Anchor> = shape({ hash, number: uint });
 const position: Parser<Position> = shape({ block: anchor, index: uint });
-const transaction: Parser<Transaction> = shape({
+const transactionFields = {
   hash, position, chainId: positiveInt, type: txType, sender: address, target: nullable(address),
   calldata: data, valueWei: uint, nonce: uint, payer: nullable(address), emptyPayerData: nullable(boolean),
   gasLimit: uint, maxFeePerGas: nullable(uint), maxPriorityFeePerGas: nullable(uint),
-});
-const receipt: Parser<Receipt> = shape({
+};
+const transaction: Parser<Transaction> = shape(transactionFields);
+const challengeTransaction: Parser<Transaction> = shape({ ...transactionFields, emptyAccessList: nullable(boolean) });
+const receiptFields = {
   txHash: hash, position, type: txType, sender: address, target: nullable(address), status: oneOf('0', '1'),
   payer: nullable(address), gasUsed: uint, effectiveGasPrice: uint,
-});
+};
+const receipt: Parser<Receipt> = shape(receiptFields);
+const reservation = shape({ sender: address, nonce: uint, reservedWei: uint, remainingWei: uint });
+const challengeReceipt: Parser<Receipt> = shape({ ...receiptFields, reservations: nullable(list(reservation, 64)) });
 const inclusion: Parser<Inclusion> = shape({ hash, number: uint, parentHash: hash, transactions: list(hash, 32768), noSystemTransfers: nullable(boolean) });
 const quota: Parser<Quota> = shape({ remainingWei: uint, period: uint });
-const snapshot: Parser<Snapshot> = shape({
-  block: anchor, balances: roleMap(nullable(uint)), quotas: roleMap(nullable(quota)),
-  lockedBalanceWei: nullable(uint), senderCodeEmpty: nullable(boolean),
+const challengeQuota: Parser<Quota> = shape({ remainingWei: uint, granted: boolean });
+const snapshotFields = { block: anchor, balances: roleMap(nullable(uint)), lockedBalanceWei: nullable(uint), senderCodeEmpty: nullable(boolean) };
+const snapshot: Parser<Snapshot> = shape({ ...snapshotFields, quotas: roleMap(nullable(quota)) });
+const challengeSnapshot: Parser<Snapshot> = shape({
+  ...snapshotFields, quotas: roleMap(nullable(challengeQuota)), profileCodeMatches: nullable(boolean),
 });
-const bundleShape: Parser<Bundle> = shape({
+const bundleFields = {
   schemaVersion: oneOf(1), specDigest: (value, label) => typeof value === 'string' && /^[a-f\d]{64}$/.test(value) ? value : invalid(label),
-  caseId: identifier, chainId: oneOf(CHAIN_ID), profileId: oneOf(PROFILE.id), capturedAt: timestamp,
+  caseId: identifier, chainId: oneOf(CHAIN_ID), profileId: oneOf(PROFILE.id, CHALLENGE_PROFILE.id), capturedAt: timestamp,
   source: oneOf('public-historical', 'challenge-live', 'synthetic'), provenance: note, txHash: hash,
-  transaction: nullable(transaction), receipt: nullable(receipt), parent: nullable(anchor),
-  inclusion: nullable(inclusion), head: nullable(anchor), state: shape({ before: nullable(snapshot), after: nullable(snapshot) }),
+  parent: nullable(anchor), inclusion: nullable(inclusion), head: nullable(anchor),
+} satisfies Shape;
+const bundleShape: Parser<Bundle> = shape({
+  ...bundleFields, transaction: nullable(transaction), receipt: nullable(receipt),
+  state: shape({ before: nullable(snapshot), after: nullable(snapshot) }),
+});
+const challengeBundleShape: Parser<Bundle> = shape({
+  ...bundleFields, transaction: nullable(challengeTransaction), receipt: nullable(challengeReceipt),
+  state: shape({ before: nullable(challengeSnapshot), after: nullable(challengeSnapshot) }),
 });
 
 export function parseBundle(value: unknown): Bundle {
-  return bundleShape(value, 'bundle');
+  const parse = object(value, 'bundle').profileId === CHALLENGE_PROFILE.id ? challengeBundleShape : bundleShape;
+  return parse(value, 'bundle');
 }

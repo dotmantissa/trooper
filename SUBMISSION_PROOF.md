@@ -1,48 +1,71 @@
-# Evidence status
+# Trooper Submission Proof
 
-Trooper independently reproduced one public FaucetSponsor warmup on Pharos Atlantic. It is not an entrant transaction. The synthetic quota failure tests the gate, not the network. No challenge submission has been filed.
+**Pharos Atlantic Step 2 · Track 2: Preflight Guard / Monitor (SDK or CLI).** Trooper verifies both quota exercises against ChallengeSponsor and blocks a release that consumes too much quota even though the application succeeds. No frontend, contract deployment, signer, or reviewer wallet is required. No entry has been filed.
 
-| Challenge artifact | Status |
-| --- | --- |
-| Registration route | Entrant reports selecting **Bring your own addresses** |
-| A/B/C role mapping, sponsor/reference app, permitted cases, and cutoff | Awaiting organizer confirmation |
-| Live same-intent baseline/candidate or approved funding-path fallback | Not collected |
-| Two organizer-accepted receipt-bearing boundary cases | Not collected |
-| Initial account/quota snapshots and final sponsored Account B control | Not collected |
+## Network and Initial State
 
-Completing the challenge proof requires a confirmed mapping of public addresses to A/B/C, accepted case definitions, a verified profile for those calls, and independently reproducible transaction hashes and state. The current adapter cannot classify sponsored app reverts or included rejections. A public warmup, an admission rejection without a receipt, or a fabricated candidate does not replace any required case.
+On December 11, 2026, the enrolled BYO wallets passed `./lab preflight` using the [Step 2 starter `v0.20.0`](https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit/releases/tag/v0.20.0) at `9e5d8d65ab04525ca082cc3f1d99bc3fba689e9d`. The preflight at head `34393335` confirmed the roles and unpaused sponsor. The reviewed network is Atlantic (`688689`), with [ChallengeSponsor](https://atlantic.pharosscan.xyz/address/0xfa219F1493D5ee63cEbC266327E40F0A299D431B), [ReferenceApp](https://atlantic.pharosscan.xyz/address/0x8C8bd92385A2945b1C9Dc3e6E33b4b24E09c0983), and registry `0x6971878d08a820dcd2ac83a879752788ade4f6c5`.
 
-## Bring your own addresses
+The [parent snapshot before the first boundary](proof/c-budget-decline.json) anchors these values at block `34393551`, hash `0xc8df36b041fceb9f2a1183f9f7c87c875d2a41ecd7a73f8abe7055892765dcc6`. `eth_getBalance` reads ordinary balances; `granted(address)` and `remainingBudgetWei(address)` read sponsorship policy. The registry reported `409.996129296 PROS` locked through `lockedBalanceOf(address)` at the same anchor.
 
-1. Use three distinct Atlantic test accounts you control. Reserve **A** for the test cases, **B** for the final successful sponsored call, and **C** for an unentitled control if the confirmed cases require one. Prepare the three public addresses; never share keys or seed phrases.
-2. Ask where to register the public A/B/C mapping in the [Pharos Discord](https://discord.com/invite/pharos) or [developer Telegram](https://t.me/+Gh9CDywdjfVmY2Jk). Do not assume the registration choice allocates sponsor quota. Confirm whether these addresses can be added to the shared setup or whether the self-deployed sponsor route is required before funding, deploying, or running challenge cases.
+| Account | Public address | Native PROS | Granted | ChallengeSponsor quota (PROS) |
+| --- | --- | ---: | --- | ---: |
+| A — experiments | `0x3f388c8b0ca54fe96ee101fc41fbb1009d40e3af` | 0.0035 | yes | 0.02 |
+| B — clean control | `0xa04fc4eb49d125c51204699438cf5eaf51cb3c39` | 0.0005 | yes | 0.01 |
+| C — zero-quota control | `0x3726b8bca5edac6a9193d0854e6fb31c42666b72` | 0.0025 | no | 0 |
 
-   > I registered for Track 2 as Trooper and selected **Bring your own addresses**. Where should I send my public A/B/C addresses? Can those addresses use the shared TargetedSponsor and reference app, or should I use a self-deployed sponsor? The submission form says “Assigned Account B Public Address”; please confirm which BYO address to enter. Could you also share the current Quickstart, activation/funding requirements, contract addresses and historical quota/settlement reads, accepted second receipt-bearing case if an isolation rejection never lands, and the exact cutoff and timezone? Is a bounded two-run gas-buffer comparison permitted, and what caps and confirmation depth should I use?
+## Live Step 2 Evidence
 
-The [challenge guide](https://daffy-helicona-72b.notion.site/Build-Gasless-on-Pharos-Developer-Challenge-42be6346f1e880538bc4d1da4389ca72) permits a self-deployed sponsor with equivalent roles and requires two confirmed boundary receipts plus a separate successful B control. The live comparison is Trooper's product demonstration, not a substitute for those three receipts. If using the shared setup, the pinned starter lists TargetedSponsor's `sponsoredTarget(address)` but not a remaining-quota read for that profile. Do not reuse FaucetSponsor's `allowanceOf(address)` or infer payment from a shared vault delta.
+The [pinned judging instructions](https://github.com/code-tsao/pharos-sponsored-tx-challenge-starter-kit/blob/9e5d8d65ab04525ca082cc3f1d99bc3fba689e9d/README.md#2-run--complete-your-boundary-verification-katas-challenges) require two boundaries plus B's sponsored success. Both starter exercises reported `allPassed: true`, and each of the five confirmed captures passes Trooper. Use the first two rows as the submitted boundaries and the third as the control. Exercise 02 reused exercise 01's B receipt.
 
-## Collect and validate proof
+| Case | Receipt block | Quota before → after (PROS) | Actual fee (PROS) |
+| --- | --- | --- | --- |
+| [C: zero-budget decline](proof/c-budget-decline.json), status `0x0` | [34393552](https://atlantic.pharosscan.xyz/tx/0x9f3eaa22d54f7013b3c23b15c62579bf86dcb374b5107033614f3fcfdcf4c728) | 0 → 0 | 0.000029108, sender |
+| [A: disallowed-value decline](proof/a-call-decline.json), status `0x0` | [34393564](https://atlantic.pharosscan.xyz/tx/0x681e972a56995d72a1fd75073acdb79835ac1598b4acbff1d181d0ed048c2b59) | 0.02 → 0.02 | 0.000027399, sender |
+| [B: clean sponsored control](proof/b-control.json), status `0x1` | [34393584](https://atlantic.pharosscan.xyz/tx/0x566e0ff8a2f30483153fad8a80bcdcc9f3639bd77ca0937c8c8893a1223fa352) | 0.01 → 0.00946523 | 0.000034266, sponsor |
+| [A: approved sponsorship, app reverted](proof/a-app-revert.json), status `0x0` | [34393768](https://atlantic.pharosscan.xyz/tx/0xf15aec9151cc8fffa3511690e6b935a3ead3db5a2d1f062d90cdde607a87916d) | 0.02 → 0.0185 | 0.000034233, sponsor |
+| [A: ordinary self-paid call](proof/a-ordinary-call.json), status `0x1` | [34393784](https://atlantic.pharosscan.xyz/tx/0x9883a2a179fc3ca122520918490446c3c7d056c02ffceefa35f6e087839d5e33) | 0.0185 → 0.0185 | 0.000029938, sender |
 
-1. **Before spending quota:** On Atlantic, confirm eligibility, activation status and historical reads using the approved setup. If any account requires activation, record that separately; it is not a boundary or control. Record the initial public A/B/C addresses and balances, quota/period or round state, and sponsor registry balance with their block numbers, hashes and read sources before challenge tests. Reserve B for the final control. Keep keys and seed phrases only in the approved local signer.
-2. **Run the approved cases:** Use the organizer's tooling outside Trooper. Record the application-revert receipt and the second approved boundary receipt. Preserve the evidence distinguishing sponsor approval, application outcome, fee source and each relevant quota change. If the live comparison is approved, freeze its budget before sending and collect two successful, same-intent runs with the reviewed difference. Run B's genuine sponsored application call last, and capture B's pre-control and post-control quota.
-3. **Recheck:** Record explorer links, before/after balances and quota observations, and the settlement basis for each boundary and the control. Have a second reviewer reproduce the observations with an independent historical provider. The receipt verifier confirms the chain, canonical inclusion, senders against the supplied A/B/C roles, and B's ordering; it deliberately **does not** classify boundaries or prove settlement or quota. Those checks still need the organizer-confirmed profile and evidence.
+The `0x0` declines did not reserve quota and the senders paid. In contrast, A's approved `run(0)` also has status `0x0`, but its receipt retained a matching `QuotaReserved` log. It used **0.0015 PROS of quota** while the sponsor paid **0.000034233 PROS** (`gasUsed × effectiveGasPrice`). B's observed quota stayed unchanged at the exercise 02 anchors. Each capture includes the canonical block anchors, transaction and receipt, full role snapshots, pinned code checks, and the matched reservation records. Fee attribution reconciles sender and registry balances only in isolated one-transaction blocks, never from a shared vault delta alone.
 
-After building, set `TROOPER_RPC_URL` and the shell variables to the organizer-provided public values and confirmed hashes:
+## Live Release Regression
+
+Before the first comparison transaction, [`specs/release.json`](specs/release.json) fixed the onboarding quota ceiling at **600000000000000 wei (0.0006 PROS)** per call. Its canonical SHA-256 digest is `04524eb38c6471babd85de7da8c2890f14ef51dc31348f0d33a31d27f985df9c`. The budget supports at least 33 such calls from the initial 0.02 PROS allocation if each call stays within the limit.
+
+Both transactions are approved native `0x53` calls from A to `ReferenceApp.run(1)`, with zero value, empty payer data and access list, a 10 gwei max fee and zero priority fee. The starter preview estimated 44,564 gas. The test changes only the gas limit, using consecutive nonces `3` and `4`. No additional B control or C transaction was sent.
+
+| Run | Receipt block | Gas limit | Observed quota debit | Sponsor-paid fee | Gate |
+| --- | --- | ---: | ---: | ---: | --- |
+| [Baseline](proof/baseline.json) | [34396933](https://atlantic.pharosscan.xyz/tx/0x1f5051197d3c44d968df4e27b0b1ec20cdacdb17ea49573f65750d7a8cb2d04d) | 54,000 | 0.00054 PROS | 0.000034266 PROS | `PASS` |
+| [Candidate](proof/candidate.json) | [34397209](https://atlantic.pharosscan.xyz/tx/0xf1b84c07f5a86b4a91ec133310ead641cf48a2e7da73ee63082e0de3f172ee5b) | 72,000 | 0.00072 PROS | 0.000034266 PROS | `QUOTA_BUDGET: FAIL` |
+
+Both receipts show success with 34,266 gas at 1 gwei effective gas price. A's remaining quota goes from `0.0185` to `0.01796` to `0.01724 PROS`; B's `0.00946523 PROS` and C's zero quota are unchanged at the observed anchors. A receipt-only check would pass both releases. Trooper blocks the candidate because the observed reservation is **20% over the reviewed ceiling**, not because the app reverted or the sponsor paid more.
+
+## Reproduce the Decision
+
+Use Node.js 22 or later. The reviewer command checks the ordered boundary/control evidence and the expected release failure. It reads only the checked-in evidence unless `--rpc` is supplied. No transaction replay, starter checkout, credentials, or consent to sign is needed.
 
 ```bash
-node scripts/verify-proof.mjs \
-  --a-address "$ACCOUNT_A" --b-address "$ACCOUNT_B" --c-address "$ACCOUNT_C" \
-  --sponsor "$SPONSOR" --boundary "$BOUNDARY_ONE_TX" --boundary "$BOUNDARY_TWO_TX" \
-  --b-control "$B_CONTROL_TX" --confirmations "$CONFIRMATIONS"
+npm ci --ignore-scripts
+npm run build
+npm run verify:submission
+
+export TROOPER_RPC_URL=https://atlantic.dplabs-internal.com
+npm run verify:submission -- --rpc
+
+node dist/cli.js gate --spec specs/release.json \
+  --baseline proof/baseline.json --candidate proof/candidate.json --rpc --format json
 ```
 
-## File the submission
+The first reviewer run reports `Submission evidence: PASS (offline)`; the RPC run must report `Submission evidence: PASS (rpc-checked)`. The direct gate prints a `FAIL` report and exits `1` by design; `COMPARABILITY` and all candidate checks except `QUOTA_BUDGET` pass. Omit `--rpc` from the gate to exercise the same decision on the checked-in data. Reviewers can substitute a compatible historical Atlantic provider. RPC agreement is not a cryptographic proof. The narrower [`verify-proof.mjs`](scripts/verify-proof.mjs) still supports receipt-and-order checks for other boundary pairs; it does not verify attribution.
 
-Replace the status table with the actual verified proof, include exact reproduction commands, and push a credential-free public commit. In the [submission form](https://forms.gle/MZh3wVj4VYKg8qb36), enter the registered identity and handles, **Preflight Guard / Monitor (SDK or CLI)**, the organizer-confirmed BYO B public address, and the repo URL with the full proof commit SHA. Link this document at that SHA, or provide the B control hash and both boundary proofs directly. Review the two attestations: no private keys or `.env` files in the repository, and permission for Pharos to merge accepted code with credit.
+## File the Submission
+
+Publish a credential-free commit and verify it from a fresh checkout. Submit by **Sat Dec 19, 2026 at 23:59 UTC+8 (15:59 UTC / 16:59 WAT)** using the [submission form](https://forms.gle/MZh3wVj4VYKg8qb36). Use the registered team name and Discord/Telegram handles, select **Preflight Guard / Monitor (SDK or CLI)**, and enter Account B `0xa04fc4eb49d125c51204699438cf5eaf51cb3c39`. Provide the public repository URL pinned to the full proof commit SHA. Link this document at that SHA, or paste the first two boundary receipt links and B control from the evidence table. Review the attestations about keeping credentials out of the repository and letting Pharos merge accepted code with credit.
 
 Draft for **What Did You Build?**:
 
-> Trooper is a read-only release gate for native gas sponsorship on Pharos Atlantic. It checks confirmed transactions against a reviewed manifest, distinguishes the gas budget, observed quota debit, and attributed settlement, and blocks a release when an invariant fails or the evidence is incomplete.
+> Trooper is a read-only CLI and CI release gate for native gas sponsorship on Pharos Atlantic. It separates upfront gas budget, observed quota debit, and actual fee payment. Two live ReferenceApp calls both succeed, but the higher gas limit consumes 0.00072 PROS of quota and fails the same 0.0006 PROS release rule that passes the baseline. Reviewers can verify the release pair, two sponsor-decline boundaries, and the clean B control without a wallet or signing keys.
 
 ## Reproducible public observation
 

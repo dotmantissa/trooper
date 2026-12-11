@@ -1,5 +1,6 @@
 /dist/
 /node_modules/
+/.pharos-step2/
 .env
 .env.*
 *.pem

@@ -1,0 +1,127 @@
+{
+  "schemaVersion": 1,
+  "specDigest": "04524eb38c6471babd85de7da8c2890f14ef51dc31348f0d33a31d27f985df9c",
+  "caseId": "a-ordinary-call",
+  "chainId": 688689,
+  "profileId": "atlantic-challenge-v1",
+  "capturedAt": "2026-12-11T07:26:49.660Z",
+  "source": "challenge-live",
+  "provenance": "Read-only Atlantic ChallengeSponsor profile capture.",
+  "txHash": "0x9883a2a179fc3ca122520918490446c3c7d056c02ffceefa35f6e087839d5e33",
+  "parent": {
+    "hash": "0xd2bdd41062bf4753167aa99924d47cc68aa25854812954097790b68d2257f5c4",
+    "number": "34393783"
+  },
+  "inclusion": {
+    "hash": "0x780588ed22284afffc15c62ee5e4dfd05090a08013574a7c1799b21c35ba21ac",
+    "number": "34393784",
+    "parentHash": "0xd2bdd41062bf4753167aa99924d47cc68aa25854812954097790b68d2257f5c4",
+    "transactions": [
+      "0x9883a2a179fc3ca122520918490446c3c7d056c02ffceefa35f6e087839d5e33"
+    ],
+    "noSystemTransfers": true
+  },
+  "head": {
+    "hash": "0xf3813efecc57d30bc02d3ba6a955b387be72bc905278e2cea59c4d6f4d1f185b",
+    "number": "34396592"
+  },
+  "transaction": {
+    "hash": "0x9883a2a179fc3ca122520918490446c3c7d056c02ffceefa35f6e087839d5e33",
+    "position": {
+      "block": {
+        "hash": "0x780588ed22284afffc15c62ee5e4dfd05090a08013574a7c1799b21c35ba21ac",
+        "number": "34393784"
+      },
+      "index": "0"
+    },
+    "chainId": 688689,
+    "type": "0x2",
+    "sender": "0x3f388c8b0ca54fe96ee101fc41fbb1009d40e3af",
+    "target": "0xfa219f1493d5ee63cebc266327e40f0a299d431b",
+    "calldata": "0x1e0cf379000000000000000000000000000000000000000000000000000000000000002000000000000000000000000000000000000000000000000000000000000a82310000000000000000000000003f388c8b0ca54fe96ee101fc41fbb1009d40e3af000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000186a0000000000000000000000000000000000000000000000000000000003b9aca000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000001c000000000000000000000000000000000000000000000000000000000000000010000000000000000000000000000000000000000000000000000000000000020000000000000000000000000fa219f1493d5ee63cebc266327e40f0a299d431b0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000006000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000",
+    "valueWei": "0",
+    "nonce": "2",
+    "payer": null,
+    "emptyPayerData": null,
+    "gasLimit": "120000",
+    "maxFeePerGas": "10000000000",
+    "maxPriorityFeePerGas": "0",
+    "emptyAccessList": true
+  },
+  "receipt": {
+    "txHash": "0x9883a2a179fc3ca122520918490446c3c7d056c02ffceefa35f6e087839d5e33",
+    "position": {
+      "block": {
+        "hash": "0x780588ed22284afffc15c62ee5e4dfd05090a08013574a7c1799b21c35ba21ac",
+        "number": "34393784"
+      },
+      "index": "0"
+    },
+    "type": "0x2",
+    "sender": "0x3f388c8b0ca54fe96ee101fc41fbb1009d40e3af",
+    "target": "0xfa219f1493d5ee63cebc266327e40f0a299d431b",
+    "status": "1",
+    "payer": null,
+    "gasUsed": "29938",
+    "effectiveGasPrice": "1000000000",
+    "reservations": []
+  },
+  "state": {
+    "before": {
+      "block": {
+        "hash": "0xd2bdd41062bf4753167aa99924d47cc68aa25854812954097790b68d2257f5c4",
+        "number": "34393783"
+      },
+      "balances": {
+        "a": "3472601000000000",
+        "b": "500000000000000",
+        "c": "2470892000000000"
+      },
+      "lockedBalanceWei": "409996060797000000000",
+      "senderCodeEmpty": true,
+      "quotas": {
+        "a": {
+          "remainingWei": "18500000000000000",
+          "granted": true
+        },
+        "b": {
+          "remainingWei": "9465230000000000",
+          "granted": true
+        },
+        "c": {
+          "remainingWei": "0",
+          "granted": false
+        }
+      },
+      "profileCodeMatches": true
+    },
+    "after": {
+      "block": {
+        "hash": "0x780588ed22284afffc15c62ee5e4dfd05090a08013574a7c1799b21c35ba21ac",
+        "number": "34393784"
+      },
+      "balances": {
+        "a": "3442663000000000",
+        "b": "500000000000000",
+        "c": "2470892000000000"
+      },
+      "lockedBalanceWei": "409996060797000000000",
+      "senderCodeEmpty": true,
+      "quotas": {
+        "a": {
+          "remainingWei": "18500000000000000",
+          "granted": true
+        },
+        "b": {
+          "remainingWei": "9465230000000000",
+          "granted": true
+        },
+        "c": {
+          "remainingWei": "0",
+          "granted": false
+        }
+      },
+      "profileCodeMatches": true
+    }
+  }
+}

@@ -1,6 +1,7 @@
+import { createHash } from 'node:crypto';
 import { inclusionIssue, sameAnchor } from '../domain/evaluate.js';
-import { CHAIN_ID, PROFILE, type Address, type Anchor, type Decimal, type Hex, type Inclusion, type Quota,
-  type Receipt, type Scenario, type Snapshot, type Spec, type Transaction } from '../domain/types.js';
+import { CHAIN_ID, CHALLENGE_PROFILE, PROFILE, type Address, type Anchor, type Decimal, type Hex, type Inclusion, type ProfileId, type Quota,
+  type Receipt, type Reservation, type Scenario, type Snapshot, type Spec, type Transaction } from '../domain/types.js';
 import { RpcClient, RpcError } from './client.js';
 
 const EMPTY_REQUESTS_HASH = '0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
@@ -47,6 +48,37 @@ function contractRead(raw: unknown, words: number, label: string): Decimal[] {
   return Array.from({ length: words }, (_, index) => BigInt(`0x${data.slice(2 + 64 * index, 66 + 64 * index)}`).toString() as Decimal);
 }
 
+function reservations(input: unknown, receipt: Receipt): Reservation[] | null {
+  if (!Array.isArray(input) || input.length > 4096) return null;
+  const label = 'ChallengeSponsor reservation log';
+  const records: Reservation[] = [];
+  try {
+    for (const entry of input) {
+      const log = object(entry, label);
+      if (address(log.address, label) !== CHALLENGE_PROFILE.sponsor) continue;
+      if (!Array.isArray(log.topics)) bad(label);
+      if (!log.topics.length || hash(log.topics[0], label) !== CHALLENGE_PROFILE.reservationTopic) continue;
+      if (log.topics.length !== 3 || log.removed !== false || hash(log.transactionHash, label) !== receipt.txHash ||
+          hash(log.blockHash, label) !== receipt.position.block.hash || quantity(log.blockNumber, label) !== receipt.position.block.number ||
+          quantity(log.transactionIndex, label) !== receipt.position.index || records.length === 64) bad(label);
+      const sender = address(`0x${hex(log.topics[1], /^0x0{24}[\da-f]{40}$/i, label).slice(26)}`, label);
+      const nonce = BigInt(hash(log.topics[2], label));
+      if (nonce >= 2n ** 64n) bad(label);
+      const [reservedWei, remainingWei] = contractRead(log.data, 2, label);
+      records.push({ sender, nonce: nonce.toString() as Decimal, reservedWei: reservedWei!, remainingWei: remainingWei! });
+    }
+    return records;
+  } catch (error) {
+    if (error instanceof RpcError && error.kind === 'RPC_UNAVAILABLE') return null;
+    throw error;
+  }
+}
+
+function codeHash(raw: unknown): string {
+  const code = hex(raw, /^0x(?:[\da-f]{2})*$/i, 'contract code');
+  return createHash('sha256').update(Buffer.from(code.slice(2), 'hex')).digest('hex');
+}
+
 export class Atlantic {
   readonly #numberOnly = new Set<StateMethod>(['eth_call']);
   readonly #stateCache = new Map<string, unknown>();
@@ -59,7 +91,7 @@ export class Atlantic {
     }
   }
 
-  async transaction(txHash: Hex): Promise<Transaction> {
+  async transaction(txHash: Hex, profileId: ProfileId = PROFILE.id): Promise<Transaction> {
     const label = 'confirmed transaction';
     const tx = object(await this.rpc.read('eth_getTransactionByHash', [txHash]), label);
     const chainId = Number(quantity(tx.chainId, label));
@@ -76,17 +108,18 @@ export class Atlantic {
       valueWei: quantity(tx.value, label), nonce: quantity(tx.nonce, label), gasLimit: quantity(tx.gas, label),
       payer: tx.payer == null ? null : address(tx.payer, label),
       emptyPayerData: tx.payerData == null ? null : hex(tx.payerData, /^0x(?:[\da-f]{2})*$/i, label) === '0x',
+      ...(profileId === CHALLENGE_PROFILE.id ? { emptyAccessList: Array.isArray(tx.accessList) ? tx.accessList.length === 0 : null } : {}),
       maxFeePerGas: tx.maxFeePerGas == null ? null : quantity(tx.maxFeePerGas, label),
       maxPriorityFeePerGas: tx.maxPriorityFeePerGas == null ? null : quantity(tx.maxPriorityFeePerGas, label),
     };
   }
 
-  async receipt(txHash: Hex): Promise<Receipt> {
+  async receipt(txHash: Hex, profileId: ProfileId = PROFILE.id): Promise<Receipt> {
     const label = 'confirmed receipt';
     const receipt = object(await this.rpc.read('eth_getTransactionReceipt', [txHash]), label);
     const status = quantity(receipt.status, label);
     if (status !== '0' && status !== '1') bad(label);
-    return {
+    const evidence: Receipt = {
       txHash: hash(receipt.transactionHash, label),
       position: {
         block: { hash: hash(receipt.blockHash, label), number: quantity(receipt.blockNumber, label) },
@@ -97,6 +130,8 @@ export class Atlantic {
       payer: receipt.payer == null ? null : address(receipt.payer, label), gasUsed: quantity(receipt.gasUsed, label),
       effectiveGasPrice: quantity(receipt.effectiveGasPrice, label),
     };
+    if (profileId === CHALLENGE_PROFILE.id) evidence.reservations = reservations(receipt.logs, evidence);
+    return evidence;
   }
 
   async inclusion(blockHash: Hex): Promise<Inclusion> {
@@ -123,8 +158,8 @@ export class Atlantic {
     if (!sameAnchor(canonical, block)) throw new RpcError('RPC_MISMATCH', 'Provider reports a different canonical block at an evidence height.');
   }
 
-  async confirmed(txHash: Hex, minConfirmations: number, claimedHead?: Anchor) {
-    const [transaction, receipt] = await Promise.all([this.transaction(txHash), this.receipt(txHash)]);
+  async confirmed(txHash: Hex, minConfirmations: number, claimedHead?: Anchor, profileId: ProfileId = PROFILE.id) {
+    const [transaction, receipt] = await Promise.all([this.transaction(txHash, profileId), this.receipt(txHash, profileId)]);
     const [inclusion, latest] = await Promise.all([this.inclusion(transaction.position.block.hash), this.head()]);
     const parent = await this.parent(inclusion.parentHash);
     const head = claimedHead ?? latest;
@@ -171,19 +206,36 @@ export class Atlantic {
     const balances: Snapshot['balances'] = {};
     const quotas: Snapshot['quotas'] = {};
     const sender = spec.roles[scenario.senderRole]!;
+    const isChallenge = spec.profileId === CHALLENGE_PROFILE.id;
+    const sponsorRead = (selector: Hex, account: Address, words: number, label: string) =>
+      this.#stateRead('eth_call', [{ to: spec.contracts.sponsor, data: selector + account.slice(2).padStart(64, '0') }],
+        block, (raw) => contractRead(raw, words, label));
     for (const role of [scenario.senderRole, ...scenario.protectedRoles]) {
       const account = spec.roles[role]!;
       balances[role] = await this.#stateRead('eth_getBalance', [account], block, (raw) => quantity(raw, 'ordinary balance'));
-      quotas[role] = await this.#stateRead('eth_call', [{ to: PROFILE.sponsor, data: PROFILE.allowance + account.slice(2).padStart(64, '0') }],
-        block, (raw): Quota => {
-          const [remainingWei, period] = contractRead(raw, 2, 'allowanceOf(address)');
-          return { remainingWei: remainingWei!, period: period! };
-        });
+      if (isChallenge) {
+        const [budget, grant] = await Promise.all([
+          sponsorRead(CHALLENGE_PROFILE.remainingBudget, account, 1, 'remainingBudgetWei(address)'),
+          sponsorRead(CHALLENGE_PROFILE.granted, account, 1, 'granted(address)'),
+        ]);
+        quotas[role] = budget && (grant?.[0] === '0' || grant?.[0] === '1') ?
+          { remainingWei: budget[0]!, granted: grant[0] === '1' } : null;
+      } else {
+        const allowance = await sponsorRead(PROFILE.allowance, account, 2, 'allowanceOf(address)');
+        quotas[role] = allowance ? { remainingWei: allowance[0]!, period: allowance[1]! } : null;
+      }
     }
-    const lockedBalanceWei = await this.#stateRead('eth_call', [{ to: PROFILE.registry, data: PROFILE.lockedBalance + PROFILE.sponsor.slice(2).padStart(64, '0') }],
+    const lockedBalanceWei = await this.#stateRead('eth_call', [{ to: spec.contracts.registry, data: PROFILE.lockedBalance + spec.contracts.sponsor.slice(2).padStart(64, '0') }],
       block, (raw) => contractRead(raw, 1, 'lockedBalanceOf(address)')[0]!);
     const senderCodeEmpty = await this.#stateRead('eth_getCode', [sender], block,
       (raw) => hex(raw, /^0x(?:[\da-f]{2})*$/i, 'account code') === '0x');
-    return { block: { hash: block.hash, number: block.number }, balances, quotas, lockedBalanceWei, senderCodeEmpty };
+    const snapshot = { block: { hash: block.hash, number: block.number }, balances, quotas, lockedBalanceWei, senderCodeEmpty };
+    if (!isChallenge) return snapshot;
+    const [sponsorCode, targetCode] = await Promise.all([
+      this.#stateRead('eth_getCode', [CHALLENGE_PROFILE.sponsor], block, codeHash),
+      this.#stateRead('eth_getCode', [CHALLENGE_PROFILE.target], block, codeHash),
+    ]);
+    return { ...snapshot, profileCodeMatches: sponsorCode === null || targetCode === null ? null :
+      sponsorCode === CHALLENGE_PROFILE.sponsorCodeSha256 && targetCode === CHALLENGE_PROFILE.targetCodeSha256 };
   }
 }

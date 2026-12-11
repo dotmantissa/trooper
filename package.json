@@ -13,7 +13,8 @@
   "scripts": {
     "build": "tsc && node -e \"require('node:fs').chmodSync('dist/cli.js', 0o755)\"",
     "typecheck": "tsc --noEmit",
-    "test": "npm run build && node --test test/*.test.mjs"
+    "test": "npm run build && node --test test/*.test.mjs",
+    "verify:submission": "node scripts/verify-submission.mjs"
   },
   "devDependencies": {
     "@types/node": "22.19.11",

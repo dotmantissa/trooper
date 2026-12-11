@@ -1,5 +1,5 @@
 import { setTimeout as delay } from 'node:timers/promises';
-import { PROFILE } from '../domain/types.js';
+import { CHALLENGE_PROFILE, PROFILE } from '../domain/types.js';
 
 const METHODS = [
   'eth_chainId', 'eth_getTransactionByHash', 'eth_getTransactionReceipt', 'eth_getBlockByHash',
@@ -15,11 +15,18 @@ export class RpcError extends Error {
 }
 
 function safeCall(params: unknown[]): boolean {
-  const [call] = params;
+  const [call, block] = params;
   if (params.length !== 2 || typeof call !== 'object' || call === null || Object.keys(call).length !== 2 ||
-      !('to' in call) || !('data' in call) || typeof call.data !== 'string') return false;
-  const selector = call.to === PROFILE.sponsor ? PROFILE.allowance : call.to === PROFILE.registry ? PROFILE.lockedBalance : null;
-  return selector !== null && new RegExp(`^${selector}0{24}[0-9a-f]{40}$`).test(call.data);
+      !('to' in call) || !('data' in call) || typeof call.data !== 'string' ||
+      typeof block !== 'string' || !/^0x(?:0|[1-9a-f][0-9a-f]{0,63})$/.test(block)) return false;
+  const { data, to } = call;
+  if (to === PROFILE.registry) {
+    return [PROFILE.sponsor, CHALLENGE_PROFILE.sponsor].some((sponsor) =>
+      data === PROFILE.lockedBalance + sponsor.slice(2).padStart(64, '0'));
+  }
+  const selectors = to === PROFILE.sponsor ? [PROFILE.allowance] :
+    to === CHALLENGE_PROFILE.sponsor ? [CHALLENGE_PROFILE.remainingBudget, CHALLENGE_PROFILE.granted] : [];
+  return selectors.some((selector) => new RegExp(`^${selector}0{24}[0-9a-f]{40}$`).test(data));
 }
 
 async function readResponse(response: Response): Promise<unknown> {

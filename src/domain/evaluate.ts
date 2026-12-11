@@ -1,4 +1,6 @@
-import type { Anchor, Assertion, Bundle, Decimal, Evaluation, ExitCode, Measures, Spec, Verdict } from './types.js';
+import { observeChallenge } from './challenge.js';
+import { matchesIntent, supportedScenario, supportedType } from './profile.js';
+import { CHALLENGE_PROFILE, type Anchor, type Assertion, type Bundle, type Decimal, type Evaluation, type ExitCode, type Measures, type Spec, type Verdict } from './types.js';
 import { specDigest } from './wire.js';
 
 export function exitCode(assertions: Assertion[]): ExitCode {
@@ -83,7 +85,7 @@ export function evaluateCase(spec: Spec, bundle: Bundle): Evaluation {
   }
   add('INCLUSION', 'PASS', 'Receipt and block membership agree at the required confirmation depth.', null, null, ['receipt', 'block']);
 
-  if (tx.sender !== spec.roles[rules.senderRole] || tx.target !== rules.target || tx.calldata !== rules.calldata || tx.valueWei !== rules.valueWei) {
+  if (!matchesIntent(spec, rules, tx)) {
     add('INTENT', 'INCONCLUSIVE', 'The included call does not match the reviewed sender, target, calldata and value.', null, null, ['transaction']);
     return finish();
   }
@@ -93,6 +95,44 @@ export function evaluateCase(spec: Spec, bundle: Bundle): Evaluation {
   measures.maxGasBudgetWei = tx.maxFeePerGas === null ? null : (BigInt(tx.gasLimit) * BigInt(tx.maxFeePerGas)).toString() as Decimal;
   const receiptFee = BigInt(receipt.gasUsed) * BigInt(receipt.effectiveGasPrice);
   measures.receiptFeeWei = receiptFee.toString() as Decimal;
+
+  const recordQuota = (quotaDelta: (role: string) => bigint | null, sources: string[]) => {
+    const debit = quotaDelta(rules.senderRole);
+    if (debit !== null && debit >= 0n) measures.quotaDebitWei = debit.toString() as Decimal;
+    if (rules.maxQuotaDebitWei !== null) {
+      add('QUOTA_BUDGET', measures.quotaDebitWei === null ? 'INCONCLUSIVE' :
+        BigInt(measures.quotaDebitWei) <= BigInt(rules.maxQuotaDebitWei) ? 'PASS' : 'FAIL',
+      measures.quotaDebitWei === null ? 'No attributable historical quota debit.' :
+        'Observed quota debit compared with the reviewed ceiling.', rules.maxQuotaDebitWei, measures.quotaDebitWei, sources);
+    }
+    for (const role of rules.protectedRoles) {
+      const delta = quotaDelta(role);
+      add(`ISOLATION:${role}`, delta === null ? 'INCONCLUSIVE' : delta === 0n ? 'PASS' : 'FAIL',
+        delta === null ? 'No comparable historical quota reads for the protected role.' :
+          'Protected role quota change at the transaction state anchors.', '0', delta?.toString() ?? null, sources);
+    }
+  };
+
+  if (spec.profileId === CHALLENGE_PROFILE.id) {
+    if (!supportedScenario(spec, rules) || !supportedType(spec, rules, tx)) {
+      add('PROFILE_SCOPE', 'INCONCLUSIVE', 'The call and transaction type are outside the pinned ChallengeSponsor profile.');
+      return finish();
+    }
+    const observed = observeChallenge(tx, receipt, inclusion, before, after, rules.senderRole);
+    const quotaReads = ['transaction', 'receipt:QuotaReserved', 'block', 'before:eth_getCode', 'after:eth_getCode',
+      'before:remainingBudgetWei/granted', 'after:remainingBudgetWei/granted'];
+    measures.authorization = observed.authorization;
+    measures.execution = observed.execution;
+    measures.actualFeeSource = observed.actualFeeSource;
+    if (observed.actualFeeSource !== null) measures.settledFeeWei = measures.receiptFeeWei;
+    add('EXECUTION', observed.execution === null ? 'INCONCLUSIVE' : observed.execution === rules.expectedExecution ? 'PASS' : 'FAIL',
+      observed.executionReason, rules.expectedExecution, observed.execution, quotaReads);
+    add('FEE_SOURCE', observed.actualFeeSource === null ? 'INCONCLUSIVE' : observed.actualFeeSource === rules.expectedFeeSource ? 'PASS' : 'FAIL',
+      observed.feeReason, rules.expectedFeeSource, observed.actualFeeSource,
+      [...quotaReads, 'before:eth_getBalance', 'after:eth_getBalance', 'before:lockedBalanceOf(address)', 'after:lockedBalanceOf(address)']);
+    recordQuota(observed.quotaDelta, quotaReads);
+    return finish();
+  }
 
   if (receipt.status === '1' && tx.type === '0x53') measures.execution = 'success';
   add('EXECUTION', measures.execution === null ? 'INCONCLUSIVE' : measures.execution === rules.expectedExecution ? 'PASS' : 'FAIL',
@@ -131,22 +171,9 @@ export function evaluateCase(spec: Spec, bundle: Bundle): Evaluation {
   const quotaDelta = (role: string): bigint | null => {
     const earlier = before?.quotas[role];
     const later = after?.quotas[role];
-    return attributable && earlier && later && earlier.period === later.period ?
+    return attributable && earlier && later && 'period' in earlier && 'period' in later && earlier.period === later.period ?
       BigInt(earlier.remainingWei) - BigInt(later.remainingWei) : null;
   };
-  const debit = quotaDelta(rules.senderRole);
-  if (debit !== null && debit >= 0n) measures.quotaDebitWei = debit.toString() as Decimal;
-  if (rules.maxQuotaDebitWei !== null) {
-    add('QUOTA_BUDGET', measures.quotaDebitWei === null ? 'INCONCLUSIVE' :
-      BigInt(measures.quotaDebitWei) <= BigInt(rules.maxQuotaDebitWei) ? 'PASS' : 'FAIL',
-    measures.quotaDebitWei === null ? 'No attributable quota debit: check isolation, payer, code, allowance reads and period.' :
-      'Observed same-period allowance debit compared with the reviewed ceiling.', rules.maxQuotaDebitWei, measures.quotaDebitWei, quotaReads);
-  }
-  for (const role of rules.protectedRoles) {
-    const delta = quotaDelta(role);
-    add(`ISOLATION:${role}`, delta === null ? 'INCONCLUSIVE' : delta === 0n ? 'PASS' : 'FAIL',
-      delta === null ? 'No isolated, same-period pair of allowance reads for the protected role.' :
-        'Protected role allowance change at the transaction state anchors.', '0', delta?.toString() ?? null, quotaReads);
-  }
+  recordQuota(quotaDelta, quotaReads);
   return finish();
 }

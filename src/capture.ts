@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { link, open, unlink } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
-import type { Anchor, Bundle, Hex, Spec } from './domain/types.js';
+import { matchesIntent, supportedScenario, supportedType } from './domain/profile.js';
+import { CHALLENGE_PROFILE, type Anchor, type Bundle, type Hex, type Spec } from './domain/types.js';
 import { InputError, parseBundle, specDigest } from './domain/wire.js';
 import { Atlantic } from './rpc/atlantic.js';
 import { RpcError } from './rpc/client.js';
@@ -9,23 +10,21 @@ import { RpcError } from './rpc/client.js';
 export async function collect(spec: Spec, caseId: string, txHash: Hex, atlantic: Atlantic, claimedHead?: Anchor): Promise<Bundle> {
   const scenario = spec.cases.find((candidate) => candidate.id === caseId);
   if (!scenario) throw new InputError('Case is not in the reviewed manifest.');
-  if (scenario.target !== spec.roles[scenario.senderRole] || scenario.valueWei !== '0' || scenario.calldata !== '0x') {
-    throw new InputError('Capture supports only the reviewed empty zero-value self-call.');
-  }
+  if (!supportedScenario(spec, scenario)) throw new InputError('The case is outside the supported call profile.');
   await atlantic.verifyChain();
-  const evidence = await atlantic.confirmed(txHash, spec.confirmationPolicy.minConfirmations, claimedHead);
+  const evidence = await atlantic.confirmed(txHash, spec.confirmationPolicy.minConfirmations, claimedHead, spec.profileId);
   const { transaction, inclusion, parent, head } = evidence;
-  if (transaction.sender !== spec.roles[scenario.senderRole] || transaction.target !== scenario.target ||
-      transaction.calldata !== scenario.calldata || transaction.valueWei !== scenario.valueWei ||
-      transaction.type !== '0x53' || transaction.emptyPayerData === false) {
-    throw new RpcError('RPC_MISMATCH', 'Transaction does not match the reviewed native self-call profile; no calldata was captured.');
+  if (!matchesIntent(spec, scenario, transaction) || !supportedType(spec, scenario, transaction)) {
+    throw new RpcError('RPC_MISMATCH', 'Transaction does not match the reviewed call and profile; no calldata was captured.');
   }
   const [before, after] = await Promise.all([atlantic.snapshot(spec, scenario, parent), atlantic.snapshot(spec, scenario, inclusion)]);
   await Promise.all([atlantic.checkCanonical(parent), atlantic.checkCanonical(inclusion)]);
   await atlantic.checkCanonical(head);
+  const challenge = spec.profileId === CHALLENGE_PROFILE.id;
   return parseBundle({
     ...evidence, schemaVersion: 1, specDigest: specDigest(spec), caseId, chainId: spec.chainId, profileId: spec.profileId,
-    capturedAt: new Date().toISOString(), source: 'public-historical', provenance: 'Read-only Atlantic FaucetSponsor profile capture.',
+    capturedAt: new Date().toISOString(), source: challenge ? 'challenge-live' : 'public-historical',
+    provenance: challenge ? 'Read-only Atlantic ChallengeSponsor profile capture.' : 'Read-only Atlantic FaucetSponsor profile capture.',
     state: { before, after },
   });
 }

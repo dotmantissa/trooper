@@ -5,11 +5,11 @@ export function incomplete(kind: string, reason: string, evidenceMode: EvidenceM
     candidate: null, baseline: null, comparison: null, issues: [{ kind, reason }] };
 }
 
-function phrs(amount: string | null): string {
+function pros(amount: string | null): string {
   if (amount === null) return 'unknown';
   const padded = amount.padStart(19, '0');
   const fraction = padded.slice(-18).replace(/0+$/, '');
-  return `${amount} wei (${padded.slice(0, -18)}${fraction ? `.${fraction}` : ''} PHRS)`;
+  return `${amount} wei (${padded.slice(0, -18)}${fraction ? `.${fraction}` : ''} PROS)`;
 }
 
 export function render(report: Report, format: 'human' | 'json'): string {
@@ -24,8 +24,8 @@ export function render(report: Report, format: 'human' | 'json'): string {
     lines.push(`${label}: ${result.verdict} · ${result.source} · ${result.txHash}`,
       `  Declared payer: ${measures.declaredPayer ?? 'unknown'} | receipt payer: ${measures.receiptPayer ?? 'unknown'}`,
       `  Authorization: ${measures.authorization} | execution: ${measures.execution ?? 'unknown'} | actual fee source: ${measures.actualFeeSource ?? 'unknown'}`,
-      `  Maximum gas budget: ${phrs(measures.maxGasBudgetWei)} | observed quota debit: ${phrs(measures.quotaDebitWei)}`,
-      `  Receipt fee: ${phrs(measures.receiptFeeWei)} | attributed settlement: ${phrs(measures.settledFeeWei)}`);
+      `  Maximum gas budget: ${pros(measures.maxGasBudgetWei)} | observed quota debit: ${pros(measures.quotaDebitWei)}`,
+      `  Receipt fee: ${pros(measures.receiptFeeWei)} | attributed settlement: ${pros(measures.settledFeeWei)}`);
     for (const check of result.assertions) {
       lines.push(`  ${check.verdict} ${check.id}: ${check.reason}${check.expected === null ? '' : ` Expected: ${check.expected}; observed: ${check.observed ?? 'unknown'}.`}`);
       if (check.verdict !== 'PASS' && check.evidence.length) {

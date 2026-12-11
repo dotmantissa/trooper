@@ -7,11 +7,26 @@ export const PROFILE = {
   lockedBalance: '0x59355736',
 } as const;
 
+export const CHALLENGE_PROFILE = {
+  id: 'atlantic-challenge-v1',
+  sponsor: '0xfa219f1493d5ee63cebc266327e40f0a299d431b',
+  registry: PROFILE.registry,
+  target: '0x8c8bd92385a2945b1c9dc3e6e33b4b24e09c0983',
+  remainingBudget: '0x41c354d9',
+  granted: '0x85aa6e09',
+  reservationTopic: '0x4efe7c07b1c032b2c32c584cfba83ea44201aebdfc312825258a9961cceba599',
+  runSelector: '0xa444f5e9',
+  willPaySelector: '0x1e0cf379',
+  sponsorCodeSha256: '4f7d546551e1aab79d07f635ea592af0afa0618303da45c6e6f4e688f9f1a2c4',
+  targetCodeSha256: '30ca36df6cc7cd725d64f5e983047b55d54d8990113b5ca5fb089fa98988edd3',
+} as const;
+
 export type Address = `0x${string}`;
 export type Hex = `0x${string}`;
 export type Decimal = `${bigint}`;
 export type Execution = 'success' | 'app-revert' | 'sponsor-rejection';
 export type FeeSource = 'sponsor' | 'sender';
+export type ProfileId = typeof PROFILE.id | typeof CHALLENGE_PROFILE.id;
 
 export interface Scenario {
   id: string;
@@ -28,7 +43,7 @@ export interface Scenario {
 export interface Spec {
   schemaVersion: 1;
   chainId: typeof CHAIN_ID;
-  profileId: typeof PROFILE.id;
+  profileId: ProfileId;
   contracts: { sponsor: Address; registry: Address };
   roles: Record<string, Address>;
   cases: Scenario[];
@@ -58,9 +73,17 @@ export interface Transaction {
   nonce: Decimal;
   payer: Address | null;
   emptyPayerData: boolean | null;
+  emptyAccessList?: boolean | null;
   gasLimit: Decimal;
   maxFeePerGas: Decimal | null;
   maxPriorityFeePerGas: Decimal | null;
+}
+
+export interface Reservation {
+  sender: Address;
+  nonce: Decimal;
+  reservedWei: Decimal;
+  remainingWei: Decimal;
 }
 
 export interface Receipt {
@@ -73,6 +96,7 @@ export interface Receipt {
   payer: Address | null;
   gasUsed: Decimal;
   effectiveGasPrice: Decimal;
+  reservations?: Reservation[] | null;
 }
 
 export interface Inclusion extends Anchor {
@@ -81,10 +105,7 @@ export interface Inclusion extends Anchor {
   noSystemTransfers: boolean | null;
 }
 
-export interface Quota {
-  remainingWei: Decimal;
-  period: Decimal;
-}
+export type Quota = { remainingWei: Decimal } & ({ period: Decimal } | { granted: boolean });
 
 export interface Snapshot {
   block: Anchor;
@@ -92,6 +113,7 @@ export interface Snapshot {
   quotas: Record<string, Quota | null>;
   lockedBalanceWei: Decimal | null;
   senderCodeEmpty: boolean | null;
+  profileCodeMatches?: boolean | null;
 }
 
 export type Source = 'public-historical' | 'challenge-live' | 'synthetic';
@@ -101,7 +123,7 @@ export interface Bundle {
   specDigest: string;
   caseId: string;
   chainId: typeof CHAIN_ID;
-  profileId: typeof PROFILE.id;
+  profileId: ProfileId;
   capturedAt: string;
   source: Source;
   provenance: string;
@@ -129,7 +151,7 @@ export interface Assertion {
 export interface Measures {
   declaredPayer: Address | null;
   receiptPayer: Address | null;
-  authorization: 'corroborated' | 'unresolved';
+  authorization: 'corroborated' | 'declined' | 'not-applicable' | 'unresolved';
   execution: Execution | null;
   actualFeeSource: FeeSource | null;
   maxGasBudgetWei: Decimal | null;
